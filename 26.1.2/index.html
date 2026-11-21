@@ -112,7 +112,7 @@
 			"use strict";
 
 			var achsAudioAllowed = function() {
-				try { if (navigator.userActivation && navigator.userActivation.hasBeenActive) return true; } catch (e) {}
+				try { if (navigator.userActivation) return navigator.userActivation.hasBeenActive; /* same test the game itself uses */ } catch (e) {}
 				try { if (navigator.getAutoplayPolicy) return navigator.getAutoplayPolicy("audiocontext") === "allowed"; } catch (e) {}
 				try {
 					var AC = window.AudioContext || window.webkitAudioContext;
