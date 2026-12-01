@@ -46,8 +46,7 @@ window.eaglercraftXOpts = {
 	worldsDB: "worlds_1_12_2",
 	localStorageNamespace: "_eaglercraft_1_12_2",
 	servers: [
-		{ addr: "wss://mc.arcadecampushub.online/", name: "PatentSMP" },
-		{ addr: "wss://eagler.arcadecampushub.online/", name: "PatentSMP Eaglercraft (1.8.8 + 1.12.2 only)" }
+		{ addr: "wss://eagler.arcadecampushub.online/", name: "PatentSMP" }
 	],
 	relays: [
 		{ addr: "wss://relay.deev.is/", comment: "lax1dude relay #1", primary: relayId === 0 },
@@ -58,7 +57,14 @@ window.eaglercraftXOpts = {
 };
 try {
 	var __srv = new URLSearchParams(window.location.search).get("server");
-	if (__srv) window.eaglercraftXOpts.joinServer = __srv;
+	if (__srv) window.eaglercraftXOpts.joinServer = /eagler\.arcadecampushub/i.test(__srv) ? __srv : "wss://eagler.arcadecampushub.online/";
+} catch (e) {}
+try {
+	// Browsers only play the Eaglercraft PatentSMP: drop the saved server list once so the old main-server entry disappears.
+	if (!localStorage.getItem("_patentsmpEaglerOnly1")) {
+		localStorage.setItem("_patentsmpEaglerOnly1", "1");
+		localStorage.removeItem("_eaglercraft_1_12_2.s");
+	}
 } catch (e) {}
 
 // %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
