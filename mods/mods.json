@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "libs": ["mods/lib/AsyncSink.js"],
+  "mods": [
+    {
+      "id": "blocks-pack",
+      "name": "Marble & Ruby Blocks",
+      "description": "7 new blocks with generated textures: Ruby Ore, Block of Ruby, Glow Block (light 15), Bounce Block (launches you, no fall damage), Marble, Marble Bricks, Neon Brick. Creative inventory (Building Blocks tab), placeable, breakable, saved in the world.",
+      "version": "1.0.0",
+      "kind": "blocks",
+      "file": "mods/blocks-pack.js",
+      "needs": [],
+      "icon": "R",
+      "affectsWorld": true,
+      "author": "Arcade Campus"
+    },
+    {
+      "id": "items-pack",
+      "name": "Ruby Items",
+      "description": "Ruby gem, Ruby Sword/Pickaxe/Axe/Shovel (harvest level 3, 900 uses, 6.5-dmg sword), Ruby Apple (food) and recipes: Ruby Ore smelts to Ruby, 9 Rubies <-> Block of Ruby, tools, apple.",
+      "version": "1.0.0",
+      "kind": "items",
+      "file": "mods/items-pack.js",
+      "needs": ["blocks-pack"],
+      "icon": "S",
+      "affectsWorld": true,
+      "author": "Arcade Campus"
+    },
+    {
+      "id": "commands-pack",
+      "name": "Chat Commands",
+      "description": "/modhelp /sethome /home /delhome /heal /feed /fly /speed <n> /day /night /clear-weather /tpx x y z /gm <0-3>. Needs cheats/op like vanilla commands.",
+      "version": "1.0.0",
+      "kind": "commands",
+      "file": "mods/commands-pack.js",
+      "needs": [],
+      "icon": "/",
+      "affectsWorld": false,
+      "author": "Arcade Campus"
+    },
+    {
+      "id": "gamerules-pack",
+      "name": "Extra Game Rules",
+      "description": "Adds /gamerule doFallDamage, doHunger, mobHealthMultiplier, pvp, instantMine. Stored in the world's level.dat.",
+      "version": "1.0.0",
+      "kind": "rules",
+      "file": "mods/gamerules-pack.js",
+      "needs": [],
+      "icon": "G",
+      "affectsWorld": false,
+      "author": "Arcade Campus"
+    },
+    {
+      "id": "qol-pack",
+      "name": "Quality of Life",
+      "description": "Coordinates HUD (/hud), death point message (/deathpoint), auto-sprint (/autosprint).",
+      "version": "1.0.0",
+      "kind": "qol",
+      "file": "mods/qol-pack.js",
+      "needs": [],
+      "icon": "Q",
+      "affectsWorld": false,
+      "author": "Arcade Campus"
+    }
+  ]
+}

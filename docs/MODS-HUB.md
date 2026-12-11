@@ -1,0 +1,27 @@
+# TRACK C: page-side Mods hub
+
+Files: `stage/Minecraft/mods-boot.js` (head, before the game), `stage/Minecraft/mods-menu.js` (deferred, end of body), harness `stage/test/`.
+Integration: `<script src="../mods-boot.js"></script>` in `<head>` BEFORE the game/`eaglercraftXOptsHints` script; `<script src="../mods-menu.js" defer>` near `</body>`. Mod files expected at `<dir of mods-boot.js>/mods/mods.json` + `mods/<id>.js` (override with `data-base="..."` on the script tag; `file` with a slash resolves against that base, without slash against `base/mods/`).
+
+## Contract
+- **mods-boot.js** reads `localStorage['achMods.v3']` + `sessionStorage['achMods.pending']`: pending world -> its `worlds[folder].ids` (or `defaults` if no entry); else `defaults` (default `[]`). Blocking same-origin XHR for the manifest; `needs` resolved topologically, deduped, unknown ids dropped; non-same-origin `file` URLs skipped. Sets `eaglercraftXOpts.Mods = [absolute urls]` (what `research/inj/core/modloader.js` reads: array of URL strings, global `eaglercraftXOpts`), also `eaglercraftXOptsHints.Mods` (re-injected through a setter because the 1.8.8 page later assigns `window.eaglercraftXOptsHints = {...}`), `window.__achLoadedMods`, `window.__achManifest`, `window.__achModsInfo`. `?nomods` loads nothing. Wrapped in try/catch: never throws; failure = loads nothing.
+- **window.achMods**: `catalog()`, `state`, `worldMods(f)`, `setWorldMods(f, ids, display?)` (stores the dependency closure), `loadedMods()`, `defaults()/setDefaults()`, `resolve(ids)`, `beforePlayWorld(f, d)`, `beforeCreateWorld(f, d)`, `takePendingWorld()`, `open(screen|tab)`, plus `set/code/link/parseCode/openRequired`.
+- `beforePlayWorld`: returns true if resolved world set == loaded set; else writes pending `{folder,display}`, `location.reload()`, returns false. Loop guard: if the same folder already triggered a reload <20 s ago and the set still differs (e.g. manifest broken), it returns true instead of reloading forever.
+- `beforeCreateWorld(f, d)`: moves `sessionStorage['achMods.createDraft']` (array of ids) into `state.worlds[f]`, then same logic; pending gets an extra `create:true` field (ignored by `takePendingWorld`, which returns only `{"folder","display"}`).
+  **Track A caveat:** if it returns false the page has reloaded; if it was called BEFORE the world exists, the world is not created and the pending hand-off then launches a non-existent world. Call it AFTER the world has been saved (then it behaves exactly like beforePlayWorld), or create the world after reload from the pending data.
+- `window.__achsMods(screen, folder, display)`: `worlds`/`pause` open on "This world"; `create` on "New world" (draft = defaults initially, shared with `createDraft`); `main` on "Catalog" (edits defaults). Pause is read-only for the world ("changes apply next time you open the world"); defaults remain editable.
+- Server gate: `server-mods.json` rules accept `requireMods`, `requirePacks`, and new `requireWorldMods` (checked against what is LOADED this page load; "Add all" adds them to defaults and offers "Restart game now").
+- Floating button only shown when no native bridge: hidden if `window.__achsNative === true` or (`/1.8.8/` in path and `window.ModAPI` present).
+- Safety: textContent-only rendering (no innerHTML), Modrinth downloads only from `cdn.modrinth.com`, mod URLs same-origin only, mod icon images only same-origin. State migrates from `achMods.v2`.
+
+## Verified (real browser, http.server :8773, harness `stage/test/index.html`, `node --check` on both files OK)
+Per-world toggles + persistence across reload; dependency auto-add (beta pulls alpha) and cascade removal with two-step "Really remove" warning for world-changing mods; needs-restart badge; Play -> reload -> `__achLoadedMods` + fake-mod flags correct; switching to a world with a different set reloads again and unloads; same set returns true without reload; pending hand-off returns the JSON and clears; loop guard (unloadable cross-origin mod doesn't loop); cross-origin mod file rejected; create flow (draft -> state.worlds -> reload with right mods); pause read-only; share code round-trip, `?mods=` invite -> "Mods required" -> Add all -> Restart -> mods loaded; server rule gate blocks `new WebSocket` (SecurityError) until mods added and loaded; hub swallows keys when open (nothing reaches body/window bubble listeners), Esc closes; `?nomods`; hint setter. Screenshots were inspected during the run (temp dir, not saved to repo).
+
+## NOT verified / limitations
+- Not run inside the real game: harness uses a 3-line stand-in for EaglerForge's modloader (reads `eaglercraftXOpts.Mods`). Real ModAPI/`beforePlayWorld` calls and native buttons are Track A/B.
+- Modrinth resource-pack search/download and the file-chooser bridge are the old code, unchanged and not re-tested here (needs network + real game importer).
+- Key isolation: window-capture listeners registered by the game BEFORE mods-menu.js would still see keys typed in the hub (mods-menu.js loads before the game starts, so normally it is first).
+- Create-draft is session-scoped and is not cleared if the user leaves the create screen without creating (it is reused next time).
+- Client mods HUD/Zoom/Fullbright untouched from the old file, not re-tested; 1.12.2 fallback button path not tested.
+- The manifest is fetched with a synchronous XHR (deprecated on main thread, works in current browsers).
+- `server-mods.json` is looked up next to the script base; the test copy is `test/server-mods.json`.

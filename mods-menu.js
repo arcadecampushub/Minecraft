@@ -1,38 +1,58 @@
-/* Arcade Campus Hub: in-game Mods menu for the Eaglercraft clients (1.8.8 and 1.12.2).
+/* Arcade Campus Hub: mods-menu.js (Mods hub for the modded Eaglercraft 1.8.8 client; also usable on 1.12.2).
+ * Loaded deferred near </body>; mods-boot.js (in <head>) decides which mod scripts run on this page load.
  *
- * What is real here:
- *  - CLIENT MODS: small HUD/graphics mods that run in the page around the game (FPS, CPS,
- *    keystrokes, zoom, brightness...). They work in singleplayer, LAN and on any server
- *    because they never touch the game's code.
- *  - RESOURCE PACKS: browsed on Modrinth and fed to the game's own pack importer.
- *  - SHARE/JOIN: a mod set becomes a short code / invite link. Opening one asks the joiner to
- *    add the same mods first. Servers listed in server-mods.json can REQUIRE mods: the
- *    connection is refused until the player has them.
- *  - It does NOT run Forge/Fabric .jar mods; the browser clients are compiled JavaScript with
- *    no mod loader, so that is not possible without rebuilding the clients.
- *
- * All UI is built with textContent in a shadow root; download URLs are limited to
- * cdn.modrinth.com. */
+ *  - WORLD MODS: real ModAPI scripts listed in mods/mods.json. Enabled per world (state.worlds[folder].ids).
+ *    The game loads mods only at page start, so Play/Create calls achMods.beforePlayWorld/beforeCreateWorld,
+ *    which reload the page once if the world needs a different mod set.
+ *  - CLIENT MODS: page-side HUD/graphics mods (FPS, CPS, keystrokes, zoom, fullbright...), work everywhere.
+ *  - RESOURCE PACKS: Modrinth browser (resource packs only, cdn.modrinth.com downloads) -> game's pack importer.
+ *  - SHARE/JOIN: code / invite link with world mods + client mods + packs; server-mods.json gate
+ *    (requireMods, requirePacks, requireWorldMods).
+ * Native hooks: window.__achsMods(screen,folder,display), window.achMods.{beforePlayWorld,beforeCreateWorld,takePendingWorld,...}
+ * All UI is built with textContent in a shadow root. */
 (function () {
   "use strict";
   if (window.__achMods) return;
   window.__achMods = true;
 
   var API = "https://api.modrinth.com/v2";
-  var SCRIPT_SRC = (document.currentScript && document.currentScript.src) || "";
-  var BASE = SCRIPT_SRC ? SCRIPT_SRC.replace(/[^\/]*$/, "") : "";
+  var CS = document.currentScript;
+  var SCRIPT_SRC = (CS && CS.src) || "";
+  var BASE = (window.__achModsInfo && window.__achModsInfo.base) || (CS && CS.getAttribute("data-base") && new URL(CS.getAttribute("data-base"), location.href).href) || (SCRIPT_SRC ? SCRIPT_SRC.replace(/[^\/]*$/, "") : location.href.replace(/[^\/]*$/, ""));
+  if (!/\/$/.test(BASE)) BASE += "/";
+  var MANIFEST_URL = (window.__achModsInfo && window.__achModsInfo.manifestUrl) || new URL("mods/mods.json", BASE).href;
   var VER = (/\/(1\.8\.8|1\.12\.2)(\/|$)/.exec(location.pathname) || [0, /12/.test(document.title) ? "1.12.2" : "1.8.8"])[1];
   var OPENBTN = VER === "1.12.2" ? "Open Resource Pack Folder" : "Open resource pack";
-  var LS = "achMods.v2";
+  var LS = "achMods.v3", LS_OLD = "achMods.v2", SS_PENDING = "achMods.pending", SS_DRAFT = "achMods.createDraft", SS_GUARD = "achMods.guard";
   var MAX_MB = 60;
+  var ID_RE = /^[A-Za-z0-9_.\-]{1,48}$/;
 
   /* ------------------------------------------------------------------ storage */
-  var store = (function () {
-    var d = {};
-    try { d = JSON.parse(localStorage.getItem(LS) || "{}"); } catch (e) {}
-    return { on: d.on || {}, opt: d.opt || {}, packs: d.packs || [], sets: d.sets || [] };
+  var state = (function () {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) {}
+    var fresh = !d || typeof d !== "object";
+    if (fresh) {
+      d = {};
+      try { var o = JSON.parse(localStorage.getItem(LS_OLD) || "null"); if (o && typeof o === "object") d = { clientMods: { on: o.on, opt: o.opt }, packs: o.packs, sets: o.sets }; } catch (e) {}
+    }
+    var cm = d.clientMods && typeof d.clientMods === "object" ? d.clientMods : {};
+    var worlds = {};
+    if (d.worlds && typeof d.worlds === "object") Object.keys(d.worlds).forEach(function (k) {
+      var w = d.worlds[k]; if (w && Array.isArray(w.ids)) worlds[k] = { ids: w.ids.filter(function (x) { return typeof x === "string"; }), display: String(w.display || k) };
+    });
+    return { worlds: worlds, defaults: (Array.isArray(d.defaults) ? d.defaults : []).filter(function (x) { return typeof x === "string"; }),
+      clientMods: { on: cm.on && typeof cm.on === "object" ? cm.on : {}, opt: cm.opt && typeof cm.opt === "object" ? cm.opt : {} },
+      packs: Array.isArray(d.packs) ? d.packs : [], sets: Array.isArray(d.sets) ? d.sets : [] };
   })();
-  function save() { try { localStorage.setItem(LS, JSON.stringify(store)); } catch (e) {} }
+  function save() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
+  /* `store` is a facade so the client-mod / pack code can keep using store.on / store.opt / store.packs / store.sets */
+  var store = { on: state.clientMods.on, opt: state.clientMods.opt };
+  Object.defineProperty(store, "packs", { get: function () { return state.packs; }, set: function (v) { state.packs = v; } });
+  Object.defineProperty(store, "sets", { get: function () { return state.sets; }, set: function (v) { state.sets = v; } });
+  function ssGet(k) { try { return JSON.parse(sessionStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  function ssSet(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
 
   /* ------------------------------------------------------------------ helpers */
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -141,19 +161,131 @@
   }
   function optVal(o) { return store.opt[o.k] != null ? store.opt[o.k] : o.def; }
 
+
+  /* ------------------------------------------------------------------ catalog + per-world mod sets */
+  var MAN = null, manPromise = null;
+  function cleanManifest(j) {
+    var out = { version: 1, mods: [] }, seen = {};
+    if (j && Array.isArray(j.mods)) j.mods.forEach(function (m) {
+      if (!m || typeof m.id !== "string" || !ID_RE.test(m.id) || seen[m.id]) return;
+      seen[m.id] = 1;
+      out.mods.push({ id: m.id, name: String(m.name || m.id).slice(0, 60), description: String(m.description || "").slice(0, 400), version: String(m.version || ""),
+        kind: /^(blocks|items|commands|rules|qol)$/.test(m.kind) ? m.kind : "qol", file: String(m.file || ""),
+        needs: (Array.isArray(m.needs) ? m.needs : []).filter(function (x) { return typeof x === "string"; }), icon: String(m.icon || ""), affectsWorld: !!m.affectsWorld, author: String(m.author || "") });
+    });
+    return out;
+  }
+  function manifestSync() {
+    if (MAN) return MAN;
+    if (window.__achManifest) { MAN = cleanManifest(window.__achManifest); return MAN; }
+    try { var x = new XMLHttpRequest(); x.open("GET", MANIFEST_URL, false); x.send(null); if (x.status >= 200 && x.status < 300) MAN = cleanManifest(JSON.parse(x.responseText)); } catch (e) {}
+    return MAN;
+  }
+  function catalog() {
+    if (MAN) return Promise.resolve(MAN);
+    if (window.__achManifest) { MAN = cleanManifest(window.__achManifest); return Promise.resolve(MAN); }
+    if (!manPromise) manPromise = fetch(MANIFEST_URL, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (j) { MAN = cleanManifest(j); return MAN; }).catch(function () { MAN = { version: 1, mods: [], failed: true }; return MAN; });
+    return manPromise;
+  }
+  function wmod(id) { var m = manifestSync(); return m ? m.mods.filter(function (x) { return x.id === id; })[0] : null; }
+  /* topological closure over `needs`; unknown ids dropped */
+  function resolveIds(ids) {
+    var seen = {}, out = [];
+    function visit(id, d) { var m = wmod(id); if (!m || seen[id] || d > 50) return; seen[id] = 1; m.needs.forEach(function (n) { visit(n, d + 1); }); out.push(id); }
+    (ids || []).forEach(function (id) { visit(id, 0); });
+    return out;
+  }
+  function sameSet(a, b) { if (a.length !== b.length) return false; var s = {}; a.forEach(function (x) { s[x] = 1; }); return b.every(function (x) { return s[x]; }); }
+  function loadedMods() { return Array.isArray(window.__achLoadedMods) ? window.__achLoadedMods.slice() : []; }
+  function worldMods(folder) {
+    var w = Object.prototype.hasOwnProperty.call(state.worlds, folder) ? state.worlds[folder] : null;
+    return (w ? w.ids : state.defaults).slice();
+  }
+  function setWorldMods(folder, ids, display) {
+    var prev = Object.prototype.hasOwnProperty.call(state.worlds, folder) ? state.worlds[folder] : null;
+    state.worlds[folder] = { ids: resolveIds(ids), display: String(display || (prev && prev.display) || folder) };
+    save(); return state.worlds[folder].ids.slice();
+  }
+  function setDefaults(ids) { state.defaults = resolveIds(ids); save(); }
+  /* ids that (transitively) need `id` within `ids` */
+  function dependents(ids, id) {
+    var out = {}, ch = true; out[id] = 1;
+    while (ch) { ch = false; ids.forEach(function (x) { if (!out[x]) { var m = wmod(x); if (m && m.needs.some(function (n) { return out[n]; })) { out[x] = 1; ch = true; } } }); }
+    delete out[id]; return Object.keys(out);
+  }
+  function addId(ids, id) { return resolveIds(ids.concat([id])); }
+  function removeId(ids, id) { var d = dependents(ids, id); return ids.filter(function (x) { return x !== id && d.indexOf(x) < 0; }); }
+
+  /* reload hand-off. Returns true when the loaded mods already match (game may proceed). */
+  function ensureLoadedFor(folder, display, extra) {
+    var need = resolveIds(worldMods(folder)), have = loadedMods();
+    if (sameSet(need, have)) { ssSet(SS_GUARD, null); return true; }
+    var g = ssGet(SS_GUARD), now = Date.now();
+    if (g && g.folder === folder && now - g.t < 20000) { // we already reloaded for this world just now: don't loop
+      ssSet(SS_GUARD, null);
+      try { console.warn("[mods] could not load the expected mods for", folder, "; continuing without them"); } catch (e) {}
+      return true;
+    }
+    ssSet(SS_GUARD, { folder: folder, t: now });
+    var p = { folder: String(folder), display: String(display == null ? folder : display) };
+    if (extra) for (var k in extra) p[k] = extra[k];
+    ssSet(SS_PENDING, p);
+    /* The game installs a "leave site?" prompt while a world runs; it would block our reload. */
+    try { window.onbeforeunload = null; window.addEventListener("beforeunload", function (ev) { ev.stopImmediatePropagation(); }, true); } catch (e) {}
+    try { location.reload(); } catch (e) {}
+    return false;
+  }
+  function beforePlayWorld(folder, display, createJson) {
+    /* The game's Java side sends world CREATION through this same call, with the creation
+       settings as a JSON string. Treat that as "create": move the draft mod list onto the new
+       world, and carry the settings through the reload so the game can create it identically. */
+    if (createJson) {
+      try {
+        var cj = typeof createJson === "string" ? JSON.parse(createJson) : createJson;
+        folder = String(folder);
+        var dd = getDraft();
+        if (dd) { setWorldMods(folder, dd, display); ssSet(SS_DRAFT, null); }
+        return ensureLoadedFor(folder, display, { create: cj });
+      } catch (e) { return true; }
+    }
+    try { folder = String(folder); if (display != null && Object.prototype.hasOwnProperty.call(state.worlds, folder)) { state.worlds[folder].display = String(display); save(); } return ensureLoadedFor(folder, display); }
+    catch (e) { return true; }
+  }
+  function getDraft() { var d = ssGet(SS_DRAFT); return Array.isArray(d) ? d.filter(function (x) { return typeof x === "string"; }) : null; }
+  function beforeCreateWorld(folder, display) {
+    try {
+      folder = String(folder);
+      var d = getDraft();
+      if (d) { setWorldMods(folder, d, display); ssSet(SS_DRAFT, null); }
+      return ensureLoadedFor(folder, display, { create: true });
+    } catch (e) { return true; }
+  }
+  function takePendingWorld() {
+    try {
+      var p = ssGet(SS_PENDING); ssSet(SS_PENDING, null);
+      if (!p || typeof p.folder !== "string") return null;
+      var out = { folder: p.folder, display: typeof p.display === "string" ? p.display : p.folder };
+      if (p.create && typeof p.create === "object") out.create = p.create;
+      return JSON.stringify(out);
+    } catch (e) { return null; }
+  }
+
   /* ------------------------------------------------------------------ share codes & requirements */
   function b64e(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
-  function b64d(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return decodeURIComponent(escape(atob(s))); }
+  function b64d(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=" ; return decodeURIComponent(escape(atob(s))); }
+  function shareWorldIds() { return ctx && ctx.folder && ctx.screen !== "create" ? worldMods(ctx.folder) : (ctx && ctx.screen === "create" ? (getDraft() || state.defaults) : state.defaults); }
   function currentSet() {
-    return { v: 1, ver: VER, m: CLIENT_MODS.filter(function (m) { return store.on[m.id]; }).map(function (m) { return m.id; }),
+    return { v: 2, ver: VER, w: resolveIds(shareWorldIds()), m: CLIENT_MODS.filter(function (m) { return store.on[m.id]; }).map(function (m) { return m.id; }),
       o: store.opt, p: store.packs.map(function (p) { return { id: p.id, t: p.title }; }) };
   }
   function makeCode() { return b64e(JSON.stringify(currentSet())); }
   function parseCode(code) {
     try {
       var d = JSON.parse(b64d(String(code).trim()));
-      if (!d || d.v !== 1 || !Array.isArray(d.m)) return null;
+      if (!d || (d.v !== 1 && d.v !== 2) || !Array.isArray(d.m)) return null;
       d.m = d.m.filter(function (id) { return !!modById(id); });
+      d.w = (d.v === 2 && Array.isArray(d.w) ? d.w : []).filter(function (id) { return typeof id === "string" && ID_RE.test(id); }).slice(0, 64);
       d.p = (Array.isArray(d.p) ? d.p : []).filter(function (p) { return p && /^[A-Za-z0-9]{6,12}$/.test(p.id); }).slice(0, 12)
         .map(function (p) { return { id: p.id, t: String(p.t || p.id).slice(0, 60) }; });
       d.o = (d.o && typeof d.o === "object") ? d.o : {};
@@ -161,13 +293,21 @@
     } catch (e) { return null; }
   }
   function inviteLink() { var u = new URL(location.href); u.searchParams.set("mods", makeCode()); u.hash = ""; return u.href; }
+  /* world ids missing: not in the set loaded this page load (that is what actually runs) */
   function missing(set) {
+    var have = loadedMods(), wm = resolveIds(set.w || []);
     return { mods: set.m.filter(function (id) { return !store.on[id]; }),
-      packs: set.p.filter(function (p) { return !store.packs.some(function (x) { return x.id === p.id; }); }) };
+      packs: set.p.filter(function (p) { return !store.packs.some(function (x) { return x.id === p.id; }); }),
+      world: wm.filter(function (id) { return have.indexOf(id) < 0; }),
+      unknown: (set.w || []).filter(function (id) { return !wmod(id); }) };
   }
-  function applySet(set, packsToo, done) {
+  function anyMissing(m) { return m.mods.length || m.packs.length || m.world.length; }
+  function applySet(set, packsToo, scopeIds, done) {
     set.m.forEach(function (id) { setMod(id, true); });
     Object.keys(set.o).forEach(function (k) { var n = Number(set.o[k]); if (isFinite(n) && n >= 0 && n <= 10) store.opt[k] = n; });
+    if (set.w && set.w.length) {
+      if (scopeIds && scopeIds.set) scopeIds.set(resolveIds(scopeIds.get().concat(set.w))); else setDefaults(state.defaults.concat(set.w));
+    }
     save(); applyFx();
     var miss = missing(set).packs;
     if (!packsToo || !miss.length) { if (done) done(); return; }
@@ -177,16 +317,17 @@
 
   /* server rules */
   var RULES = [];
-  fetch(BASE + "server-mods.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; })
+  fetch(new URL("server-mods.json", BASE.replace(/mods\/$/, "")).href, { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; })
     .then(function (j) { if (j && Array.isArray(j.rules)) RULES = j.rules; }).catch(function () {});
   function ruleFor(url) {
     var host = ""; try { host = new URL(url).host; } catch (e) { return null; }
     for (var i = 0; i < RULES.length; i++) if (RULES[i].match && host === RULES[i].match) return RULES[i];
     return null;
   }
-  function ruleSet(r) { return { v: 1, m: (r.requireMods || []).filter(modById), p: (r.requirePacks || []).map(function (id) { return { id: id, t: id }; }), o: {} }; }
+  function ruleSet(r) { return { v: 2, m: (r.requireMods || []).filter(modById), w: (r.requireWorldMods || []).filter(function (x) { return typeof x === "string" && ID_RE.test(x); }), p: (r.requirePacks || []).map(function (id) { return { id: id, t: id }; }), o: {} }; }
+  window.__achRules = function (r) { RULES = r; }; // test hook
 
-  /* Refuse connections to servers that require mods the player hasn't added. */
+  /* Refuse connections to servers that require mods the player hasn't added/loaded. */
   (function () {
     var NativeWS = window.WebSocket;
     if (!NativeWS) return;
@@ -194,7 +335,7 @@
       var rule = ruleFor(url);
       if (rule) {
         var need = ruleSet(rule), miss = missing(need);
-        if (miss.mods.length || miss.packs.length) {
+        if (anyMissing(miss)) {
           setTimeout(function () { openRequired(need, rule.name || rule.match, false); }, 0);
           throw new DOMException("This server requires mods. Add them in the Mods menu, then join again.", "SecurityError");
         }
@@ -290,22 +431,157 @@
 
   function btn(label, cls, fn) { var b = h("button", "btn mc" + (cls ? " " + cls : ""), label); b.type = "button"; b.addEventListener("click", function () { fn(b); }); return b; }
 
+  var css2 = document.createElement("style");
+  css2.textContent = [
+    ".badge{display:inline-block;padding:1px 6px;margin-left:6px;font-size:11px;font-weight:700;text-shadow:none;color:#000;background:#e0a43a}",
+    ".badge.g{background:#55c155}.badge.r{background:#ff7777}.badge.b{background:#7aa7ff}",
+    ".warn{color:#ffd37a}.tabs .btn{min-width:110px;padding:0 8px}.btn.sel{background:#4b4b4b;color:#fff}",
+    ".row.sub{min-height:0;padding:2px 7px}"
+  ].join("");
+  root.appendChild(css2);
   var launch = btn("⚒ Mods", "launch", function () { openMenu(); });
   var screen = h("div", "screen mc"); screen.hidden = true; screen.style.setProperty("--dirt", dirt);
   var toastEl = h("div", "toast mc"); toastEl.hidden = true;
   root.appendChild(launch); root.appendChild(screen); root.appendChild(toastEl);
 
-  ["keydown", "keyup", "keypress", "mousedown", "mouseup", "wheel", "contextmenu", "pointerdown", "click"].forEach(function (ev) {
+  /* keep keyboard/mouse away from the game canvas while the hub is open */
+  ["keydown", "keyup", "keypress", "mousedown", "mouseup", "mousemove", "wheel", "contextmenu", "pointerdown", "pointerup", "click", "dblclick", "touchstart", "touchend"].forEach(function (ev) {
     host.addEventListener(ev, function (e) { e.stopPropagation(); }, false);
   });
+  ["keydown", "keyup", "keypress"].forEach(function (ev) {
+    window.addEventListener(ev, function (e) {
+      if (!open) return;
+      var p = e.composedPath ? e.composedPath() : [];
+      if (p.indexOf(host) >= 0) return;
+      if (ev === "keydown" && e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); closeMenu(); return; }
+      e.stopImmediatePropagation(); // focus is outside the hub: the game must not see keys either
+    }, true);
+  });
 
-  var tab = "mods", open = false, toastTimer, requiredView = null;
+  var tab = (VER === "1.8.8" ? "catalog" : "client"), open = false, toastTimer, requiredView = null, ctx = null, scope = "defaults", filt = { q: "", kind: "" }, confirmRm = null;
   function toast(msg, err) {
     toastEl.textContent = msg; toastEl.className = "toast mc" + (err ? " err" : ""); toastEl.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, 9000);
   }
-  function openMenu(t) { if (t) tab = t; open = true; requiredView = null; try { document.exitPointerLock(); } catch (e) {} render(); }
-  function closeMenu() { open = false; requiredView = null; render(); }
+  function openMenu(t) { if (t) tab = t; open = true; requiredView = null; try { document.exitPointerLock(); } catch (e) {} render(); catalog().then(function () { render(); }); }
+  function closeMenu() { open = false; requiredView = null; confirmRm = null; render(); }
+
+  /* scopes: "world" (existing world, editable unless running), "create" (draft), "defaults" */
+  function hasWorldScope() { return !!(ctx && (ctx.screen === "worlds" || ctx.screen === "pause" || ctx.screen === "create")); }
+  function scopeEditable(s) { return !(s === "world" && ctx && ctx.screen === "pause"); }
+  function scopeApi(s) {
+    if (s === "world" && ctx && ctx.screen === "create") s = "create";
+    if (s === "world" && ctx && ctx.folder) return { get: function () { return worldMods(ctx.folder); }, set: function (ids) { setWorldMods(ctx.folder, ids, ctx.display); }, label: "this world" };
+    if (s === "create") return { get: function () { return getDraft() || resolveIds(state.defaults); }, set: function (ids) { ssSet(SS_DRAFT, resolveIds(ids)); }, label: "the new world" };
+    return { get: function () { return state.defaults.slice(); }, set: function (ids) { setDefaults(ids); }, label: "the defaults" };
+  }
+  function activeScope() { return hasWorldScope() && scope === "world" ? "world" : "defaults"; }
+  function needsRestart(s) {
+    var ids = resolveIds(scopeApi(s).get());
+    return !sameSet(ids, loadedMods());
+  }
+
+  function iconEl(m) {
+    var ic = m.icon;
+    if (/\.(png|gif|webp|jpe?g|svg)$/i.test(ic)) {
+      try { var u = new URL(ic, BASE); if (u.origin === location.origin) { var im = h("img", "ic"); im.src = u.href; im.alt = ""; return im; } } catch (e) {}
+    }
+    return h("div", "ic", ic && ic.length <= 4 ? ic : m.name.charAt(0));
+  }
+  function kindBadge(m) { return h("span", "badge b", m.kind); }
+
+  function modRow(list, m, opts) {
+    var row = h("div", "row"), rb = h("div", "rb"), t = h("b", "", m.name + (m.version ? "  v" + m.version : ""));
+    t.appendChild(kindBadge(m));
+    if (m.affectsWorld) { var wb = h("span", "badge r", "world-changing"); t.appendChild(wb); }
+    rb.appendChild(t);
+    if (m.description) rb.appendChild(h("div", "d", m.description));
+    var extra = [];
+    if (m.needs.length) extra.push("needs: " + m.needs.map(function (n) { var x = wmod(n); return x ? x.name : n + " (missing)"; }).join(", "));
+    if (m.author) extra.push("by " + m.author);
+    if (extra.length) rb.appendChild(h("div", "d", extra.join("  ·  ")));
+    if (opts.note) rb.appendChild(h("div", "d warn", opts.note));
+    row.appendChild(iconEl(m)); row.appendChild(rb);
+    if (opts.btn) row.appendChild(opts.btn);
+    list.appendChild(row);
+  }
+  function toggleBtn(m, s, ids) {
+    var api = scopeApi(s), on = ids.indexOf(m.id) >= 0, can = scopeEditable(s);
+    var key = s + ":" + m.id;
+    var label = !on ? "Add" : (confirmRm === key ? "Really remove" : "Remove");
+    var b = btn(label, "sm " + (on ? "del" : "on"), function () {
+      if (!can) return;
+      if (!on) {
+        var before = ids, after = addId(ids, m.id), auto = after.filter(function (x) { return before.indexOf(x) < 0 && x !== m.id; });
+        api.set(after);
+        toast(m.name + " added to " + api.label + "." + (auto.length ? " Also added (needed): " + auto.map(function (x) { return wmod(x).name; }).join(", ") + "." : "") + (needsRestart(s) ? " The game restarts once when you play." : ""));
+      } else {
+        var dep = dependents(ids, m.id), world = [m].concat(dep.map(wmod)).filter(function (x) { return x && x.affectsWorld; });
+        if ((world.length || dep.length) && confirmRm !== key && s !== "defaults") { confirmRm = key; render(); return; }
+        confirmRm = null;
+        api.set(removeId(ids, m.id));
+        toast(m.name + " removed" + (dep.length ? " (also removed what needed it: " + dep.map(function (x) { return wmod(x).name; }).join(", ") + ")" : "") + ".", false);
+      }
+      render();
+    });
+    b.style.minWidth = "96px"; if (!can) b.disabled = true;
+    return b;
+  }
+  function restartNote(list, s) {
+    var nr = needsRestart(s);
+    if (!nr) return;
+    var n = h("div", "note warn");
+    n.appendChild(h("span", "badge", "needs restart"));
+    n.appendChild(document.createTextNode(s === "defaults" ? "  These defaults differ from the mods loaded now. They load the next time the game starts." : "  This set differs from the mods loaded now. Choosing Play restarts the game once to load them."));
+    list.appendChild(n);
+  }
+
+  function viewWorld(list) {
+    var s = ctx.screen === "create" ? "create" : "world", api = scopeApi(s), ids = resolveIds(api.get()), man = manifestSync();
+    var title = ctx.screen === "create" ? "New world" : (ctx.display || ctx.folder || "World");
+    list.appendChild(h("div", "note", ctx.screen === "create" ? "Mods for the world you're creating. They're saved with the world when you press Create." : "Mods enabled for \u201c" + title + "\u201d" + (Object.prototype.hasOwnProperty.call(state.worlds, ctx.folder || "") ? "." : ". This world has no list of its own yet, so it uses your defaults.")));
+    if (ctx.screen === "pause") list.appendChild(h("div", "note warn", "This world is running, so its mods are read-only here. Changes apply next time you open the world."));
+    else if (ctx.screen !== "create") restartNote(list, s);
+    if (!ids.length) list.appendChild(h("div", "note", "No mods. Open the Catalog tab to add some."));
+    ids.forEach(function (id) {
+      var m = wmod(id); if (!m) return;
+      var by = ids.filter(function (x) { var y = wmod(x); return y && y.needs.indexOf(id) >= 0; }).map(function (x) { return wmod(x).name; });
+      modRow(list, m, { note: by.length ? "Auto-enabled: needed by " + by.join(", ") : "", btn: toggleBtn(m, s, ids) });
+    });
+    if (confirmRm) list.appendChild(h("div", "note warn", "Press again to confirm. Removing mods that add blocks or items turns those already in this world into air or missing items."));
+    var loadedNote = loadedMods();
+    list.appendChild(h("div", "note", "Loaded this session: " + (loadedNote.length ? loadedNote.join(", ") : "none") + ((man && man.failed) ? "  (catalog unavailable)" : "")));
+  }
+
+  function viewCatalog(list, barHost) {
+    var man = manifestSync();
+    var bar = h("div", "bar"), q = document.createElement("input"); q.type = "search"; q.placeholder = "Search mods"; q.value = filt.q;
+    q.addEventListener("input", function () { filt.q = q.value; var pos = q.selectionStart; render(); var nq = root.querySelector("input[type=search]"); if (nq) { nq.focus(); try { nq.setSelectionRange(pos, pos); } catch (e) {} } });
+    var sel = document.createElement("select");
+    [["", "All kinds"], ["blocks", "Blocks"], ["items", "Items"], ["commands", "Commands"], ["rules", "Rules"], ["qol", "Quality of life"]].forEach(function (o) { var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; if (o[0] === filt.kind) op.selected = true; sel.appendChild(op); });
+    sel.addEventListener("change", function () { filt.kind = sel.value; render(); });
+    bar.appendChild(q); bar.appendChild(sel); barHost.appendChild(bar);
+    var s = activeScope();
+    if (hasWorldScope()) {
+      var sw = h("div", "bar");
+      sw.appendChild(btn("Editing: " + scopeApi("world").label, "sm" + (s === "world" ? " sel" : ""), function () { scope = "world"; render(); }));
+      sw.appendChild(btn("Editing: defaults", "sm" + (s === "defaults" ? " sel" : ""), function () { scope = "defaults"; render(); }));
+      barHost.appendChild(sw);
+    }
+    list.appendChild(h("div", "note", s === "defaults" ? "Defaults apply to worlds that have no mod list of their own." : "Changes here apply to " + scopeApi(s).label + "."));
+    if (!scopeEditable(s)) list.appendChild(h("div", "note warn", "This world is running: read-only. Changes apply next time you open the world."));
+    else restartNote(list, s);
+    if (!man) { list.appendChild(h("div", "note", "Loading catalog…")); return; }
+    if (man.failed || !man.mods.length) { list.appendChild(h("div", "note", man.failed ? "The mod catalog couldn't be loaded." : "The catalog is empty.")); return; }
+    var ids = resolveIds(scopeApi(s).get()), n = 0, ql = filt.q.trim().toLowerCase();
+    man.mods.forEach(function (m) {
+      if (filt.kind && m.kind !== filt.kind) return;
+      if (ql && (m.name + " " + m.description + " " + m.id + " " + m.author).toLowerCase().indexOf(ql) < 0) return;
+      n++; modRow(list, m, { btn: toggleBtn(m, s, ids) });
+    });
+    if (!n) list.appendChild(h("div", "note", "No mods matched."));
+    if (confirmRm) list.appendChild(h("div", "note warn", "Press again to confirm. Removing mods that add blocks or items turns those already in the world into air or missing items."));
+  }
 
   function viewMods(list) {
     list.appendChild(h("div", "note", "Client mods work in singleplayer, on LAN and on any server. Turn them on or off any time."));
@@ -365,14 +641,16 @@
     var fin = function (ok) { toast(ok ? okMsg : "Couldn't copy. Select the text and copy it by hand.", !ok); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { fin(true); }, function () { fin(false); }); else fin(false);
   }
+
   function viewShare(list) {
-    var code = makeCode();
-    list.appendChild(h("div", "note", "Send this to friends. When they open the link they'll be asked to add the same mods before they play, whether you're on LAN, a server or a shared world."));
+    var code = makeCode(), sc = ctx && ctx.screen;
+    list.appendChild(h("div", "note", "This code holds the mods of " + (ctx && ctx.screen && ctx.screen !== "main" ? "this world" : "your defaults") + " (" + resolveIds(shareWorldIds()).length + " world mod(s)), your client mods and resource packs. Friends who open the link are asked to add the same mods before they play."));
     list.appendChild(h("div", "code", code));
     var r1 = h("div", "bar");
     r1.appendChild(btn("Copy invite link", "sm", function () { copy(inviteLink(), "Invite link copied. Share it with whoever is joining."); }));
     r1.appendChild(btn("Copy code only", "sm", function () { copy(code, "Mod code copied."); }));
     list.appendChild(r1);
+    list.appendChild(h("div", "note", "LAN worlds: the host's world mods only exist on the host's game. Anyone joining over LAN should add the same world mods (use this code) and restart the game once, otherwise modded blocks and items won't show up for them."));
     list.appendChild(h("div", "note", "Got a code or link? Paste it here:"));
     var r2 = h("div", "bar"), inp = document.createElement("input"); inp.type = "text"; inp.placeholder = "Paste a mod code or invite link";
     r2.appendChild(inp);
@@ -383,7 +661,7 @@
     }));
     list.appendChild(r2);
 
-    list.appendChild(h("div", "note", "Saved sets (for example one per world):"));
+    list.appendChild(h("div", "note", "Saved sets:"));
     var r3 = h("div", "bar"), nm = document.createElement("input"); nm.type = "text"; nm.placeholder = "Name, e.g. Survival world"; nm.maxLength = 40;
     r3.appendChild(nm);
     r3.appendChild(btn("Save current", "sm", function () {
@@ -395,7 +673,7 @@
     store.sets.filter(function (s) { return s.ver === VER; }).forEach(function (s) {
       var set = parseCode(s.code); if (!set) return;
       var row = h("div", "row"), rb = h("div", "rb"); rb.appendChild(h("b", "", s.name));
-      rb.appendChild(h("div", "d", set.m.length + " client mod(s), " + set.p.length + " pack(s)"));
+      rb.appendChild(h("div", "d", (set.w || []).length + " world mod(s), " + set.m.length + " client mod(s), " + set.p.length + " pack(s)"));
       row.appendChild(rb);
       row.appendChild(btn("Load", "sm", function () { openRequired(set, s.name, true); }));
       row.appendChild(btn("Delete", "sm del", function () { store.sets = store.sets.filter(function (x) { return x !== s; }); save(); render(); }));
@@ -404,9 +682,10 @@
     if (RULES.length) {
       list.appendChild(h("div", "note", "Servers with required mods:"));
       RULES.forEach(function (r) {
-        var need = ruleSet(r), miss = missing(need), ok = !miss.mods.length && !miss.packs.length;
+        var need = ruleSet(r), miss = missing(need), ok = !anyMissing(miss);
         var row = h("div", "row"), rb = h("div", "rb"); rb.appendChild(h("b", "", r.name || r.match));
-        rb.appendChild(h("div", "d", (need.m.length + need.p.length) ? "Needs: " + need.m.map(function (id) { return modById(id).name; }).concat(need.p.map(function (p) { return "pack " + p.id; })).join(", ") : "No mods required"));
+        var names = need.m.map(function (id) { return modById(id).name; }).concat(need.w.map(function (id) { var x = wmod(id); return x ? x.name : id; })).concat(need.p.map(function (p) { return "pack " + p.id; }));
+        rb.appendChild(h("div", "d", names.length ? "Needs: " + names.join(", ") : "No mods required"));
         row.appendChild(rb); row.appendChild(h("b", "", ok ? "Ready" : "Missing"));
         if (!ok) row.appendChild(btn("Add", "sm", function () { openRequired(need, r.name || r.match, true); }));
         list.appendChild(row);
@@ -415,7 +694,8 @@
   }
 
   function openRequired(set, label, voluntary) {
-    open = true; requiredView = { set: set, label: label, voluntary: voluntary }; try { document.exitPointerLock(); } catch (e) {} render();
+    open = true; requiredView = { set: set, label: label, voluntary: voluntary, added: false }; try { document.exitPointerLock(); } catch (e) {} render();
+    catalog().then(function () { render(); });
   }
   function viewRequired(wrap) {
     var rv = requiredView, miss = missing(rv.set);
@@ -423,46 +703,78 @@
     box.appendChild(h("div", "title", rv.voluntary ? "Apply mod set" : "Mods required"));
     box.appendChild(h("div", "note", rv.voluntary ? "\u201c" + rv.label + "\u201d includes:" : "\u201c" + rv.label + "\u201d needs these mods before you can play:"));
     var any = false;
+    resolveIds(rv.set.w || []).forEach(function (id) { any = true; var on = miss.world.indexOf(id) < 0; box.appendChild(h("div", "note", (on ? "✔ " : "• ") + "World mod: " + wmod(id).name + (on ? "  (loaded)" : ""))); });
+    miss.unknown.forEach(function (id) { any = true; box.appendChild(h("div", "note warn", "• World mod not in this catalog: " + id)); });
     rv.set.m.forEach(function (id) { any = true; box.appendChild(h("div", "note", (store.on[id] ? "✔ " : "• ") + modById(id).name + (store.on[id] ? "  (already on)" : ""))); });
     rv.set.p.forEach(function (p) { any = true; var has = store.packs.some(function (x) { return x.id === p.id; }); box.appendChild(h("div", "note", (has ? "✔ " : "• ") + "Resource pack: " + p.t + (has ? "  (already added)" : ""))); });
     if (!any) box.appendChild(h("div", "note", "Nothing to add."));
-    var row = h("div", "foot"), done = !miss.mods.length && !miss.packs.length;
-    row.appendChild(btn(done ? "Continue" : (miss.packs.length ? "Add all & download packs" : "Add all"), "", function (b) {
+    var row = h("div", "foot"), done = !anyMissing(miss);
+    if (rv.added && miss.world.length) {
+      box.appendChild(h("div", "note warn", "World mods load when the game starts. Restart now to load them, then " + (rv.voluntary ? "play" : "join") + " again."));
+      row.appendChild(btn("Restart game now", "", function () { ssSet(SS_PENDING, null); location.reload(); }));
+    } else row.appendChild(btn(done ? "Continue" : (miss.packs.length ? "Add all & download packs" : "Add all"), "", function (b) {
       b.disabled = true; b.textContent = "Adding…";
-      applySet(rv.set, true, function () {
+      var s = rv.voluntary && ctx && hasWorldScope() && activeScope() === "world" && scopeEditable("world") ? scopeApi("world") : null;
+      applySet(rv.set, true, s, function () {
+        if (missing(rv.set).world.length && !(s && !rv.voluntary)) { rv.added = true; render(); return; }
         requiredView = null; open = false; render();
         toast(queue.length ? "Done. Press " + OPENBTN + " in Options > Resource Packs to finish adding " + queue.length + " pack(s)." : "Mods added. You're ready.");
       });
     }));
     row.appendChild(btn(rv.voluntary ? "Cancel" : "Close", "", function () { requiredView = null; open = false; render(); }));
     box.appendChild(row);
-    if (!rv.voluntary) box.appendChild(h("div", "note", "After adding, join again."));
+    if (!rv.voluntary && !rv.added) box.appendChild(h("div", "note", "After adding, join again."));
     wrap.appendChild(box);
   }
 
+  function nativeBridge() {
+    if (window.__achsNative === true) return true;
+    return /\/1\.8\.8\//.test(location.pathname) && !!window.ModAPI; // modded build present: the game's own Mods buttons exist
+  }
   function render() {
     launch.textContent = "⚒ Mods";
     if (queue.length) launch.appendChild(h("span", "n", String(queue.length)));
-    launch.hidden = open || !inGameMenu();
+    launch.hidden = open || !inGameMenu() || nativeBridge();
     screen.hidden = !open;
     if (!open) return;
     var old = screen.querySelector(".list"), sc = old ? old.scrollTop : 0;
     screen.textContent = "";
     if (requiredView) { viewRequired(screen); return; }
-    screen.appendChild(h("div", "title", "Mods  ·  Minecraft " + VER));
-    var tabs = h("div", "tabs");
-    [["mods", "Client Mods"], ["packs", "Resource Packs"], ["share", "Share & Join"]].forEach(function (t) {
-      var b = btn(t[1], "", function () { tab = t[0]; render(); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(tab === t[0])); tabs.appendChild(b);
+    var sub = ctx && ctx.screen === "create" ? "New world" : (ctx && ctx.folder && ctx.screen !== "main" ? (ctx.display || ctx.folder) : "Minecraft " + VER);
+    screen.appendChild(h("div", "title", "Mods  ·  " + sub));
+    var tabs = h("div", "tabs"), defs = [];
+    if (ctx && (ctx.screen === "create")) defs.push(["world", "New world"]); else if (ctx && ctx.screen !== "main" && ctx.folder) defs.push(["world", "This world"]);
+    /* Gameplay mods (blocks, items, commands, rules) only exist for the modded 1.8.8 client. */
+    if (VER === "1.8.8") defs.push(["catalog", "Catalog"]);
+    defs.push(["client", "Client"], ["packs", "Resource Packs"], ["share", "Share"]);
+    if (!defs.some(function (d) { return d[0] === tab; })) tab = defs[0][0];
+    defs.forEach(function (t) {
+      var b = btn(t[1], "", function () { tab = t[0]; confirmRm = null; render(); }); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(tab === t[0]));
+      if (tab === t[0]) b.classList.add("sel"); tabs.appendChild(b);
     });
     screen.appendChild(tabs);
     var barHost = h("div"), list = h("div", "list");
     screen.appendChild(barHost);
-    if (tab === "mods") viewMods(list); else if (tab === "packs") viewPacks(list, barHost); else viewShare(list);
+    if (tab === "world") viewWorld(list); else if (tab === "catalog") viewCatalog(list, barHost); else if (tab === "client") viewMods(list); else if (tab === "packs") viewPacks(list, barHost); else viewShare(list);
     screen.appendChild(list);
     var foot = h("div", "foot"); foot.appendChild(btn("Done", "", closeMenu)); screen.appendChild(foot);
     list.scrollTop = sc;
   }
   document.addEventListener("keydown", function (e) { if (open && e.key === "Escape") { e.stopPropagation(); closeMenu(); } }, true);
+
+  /* ------------------------------------------------------------------ entry points */
+  function enter(screenName, folder, display) {
+    try {
+      var s = /^(main|worlds|create|pause)$/.test(screenName) ? screenName : "main";
+      ctx = { screen: s, folder: folder == null ? null : String(folder), display: display == null ? (folder == null ? null : String(folder)) : String(display) };
+      if (s === "create" && !getDraft()) ssSet(SS_DRAFT, resolveIds(state.defaults));
+      scope = s === "main" ? "defaults" : "world";
+      tab = VER !== "1.8.8" ? "client" : (s === "main" ? "catalog" : (s === "create" || folder != null ? "world" : "catalog"));
+      filt = { q: "", kind: "" }; confirmRm = null;
+      openMenu();
+    } catch (e) { console.warn("[mods]", e); }
+  }
+  window.__achsMods = enter;
 
   /* ------------------------------------------------------------------ boot */
   function mount() {
@@ -470,20 +782,32 @@
     document.body.appendChild(host);
     CLIENT_MODS.forEach(function (m) { if (store.on[m.id]) { try { cleanups[m.id] = m.start() || null; } catch (e) {} } });
     applyFx(); render();
-    var code = new URLSearchParams(location.search).get("mods");
-    if (code) {
-      var set = parseCode(code);
-      if (set) { var m = missing(set); if (m.mods.length || m.packs.length) openRequired(set, "This invite", false); }
-    }
+    catalog().then(function () {
+      var code = new URLSearchParams(location.search).get("mods");
+      if (code) {
+        var set = parseCode(code);
+        if (set && anyMissing(missing(set))) { ctx = { screen: "main", folder: null, display: null }; openRequired(set, "This invite", false); }
+      }
+      render();
+    });
   }
   mount();
   document.addEventListener("pointerlockchange", function () { applyFx(); render(); });
   setInterval(function () {
     if (document.body && (!host.isConnected || (document.body.lastElementChild !== host && document.body.lastElementChild !== hud))) document.body.appendChild(host);
     if (hud && !hud.isConnected && document.body) document.body.appendChild(hud);
-    var hid = open || !inGameMenu(); if (launch.hidden !== hid) launch.hidden = hid;
+    var hid = open || !inGameMenu() || nativeBridge(); if (launch.hidden !== hid) launch.hidden = hid;
     applyFx();
   }, 500);
 
-  window.achMods = { open: openMenu, set: setMod, code: makeCode, link: inviteLink };
+  window.achMods = {
+    catalog: catalog,
+    state: state,
+    worldMods: worldMods, setWorldMods: setWorldMods, loadedMods: loadedMods,
+    defaults: function () { return state.defaults.slice(); }, setDefaults: setDefaults,
+    resolve: resolveIds,
+    beforePlayWorld: beforePlayWorld, beforeCreateWorld: beforeCreateWorld, takePendingWorld: takePendingWorld,
+    open: function (s) { if (/^(main|worlds|create|pause)$/.test(s || "main")) enter(s || "main", null, null); else { openMenu(s); } },
+    set: setMod, code: makeCode, link: inviteLink, parseCode: parseCode, openRequired: openRequired
+  };
 })();

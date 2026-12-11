@@ -1,0 +1,565 @@
+diff -ruN ws1/src/game/java/net/minecraft/client/gui/GuiCreateWorld.java ws2/src/game/java/net/minecraft/client/gui/GuiCreateWorld.java
+--- ws1/src/game/java/net/minecraft/client/gui/GuiCreateWorld.java	2026-12-11 00:55:19.191239506 -0600
++++ ws2/src/game/java/net/minecraft/client/gui/GuiCreateWorld.java	2026-12-11 01:11:40.155672055 -0600
+@@ -89,9 +89,10 @@
+ 	public void initGui() {
+ 		Keyboard.enableRepeatEvents(true);
+ 		this.buttonList.clear();
+-		this.buttonList.add(new GuiButton(0, this.width / 2 - 155, this.height - 28, 150, 20,
++		this.buttonList.add(new GuiButton(0, this.width / 2 - 155, this.height - 28, 98, 20,
+ 				I18n.format("selectWorld.create", new Object[0])));
+-		this.buttonList.add(new GuiButton(1, this.width / 2 + 5, this.height - 28, 150, 20,
++		this.buttonList.add(new GuiButton(17, this.width / 2 - 49, this.height - 28, 98, 20, "Mods"));
++		this.buttonList.add(new GuiButton(1, this.width / 2 + 57, this.height - 28, 98, 20,
+ 				I18n.format("gui.cancel", new Object[0])));
+ 		this.buttonList.add(this.btnGameMode = new GuiButton(2, this.width / 2 - 75, 115, 150, 20,
+ 				I18n.format("selectWorld.gameMode", new Object[0])));
+@@ -122,6 +123,58 @@
+ 		this.func_146319_h();
+ 	}
+ 
++	private long achsSeed;
++
++	private long achsResolveSeed() {
++		long i = (new Random()).nextLong();
++		String s = this.field_146335_h.getText();
++		if (!StringUtils.isEmpty(s)) {
++			try {
++				long j = Long.parseLong(s);
++				if (j != 0L) {
++					i = j;
++				}
++			} catch (NumberFormatException var7) {
++				i = (long) s.hashCode();
++			}
++		}
++		return i;
++	}
++
++	private String achsCreateJson() {
++		org.json.JSONObject o = new org.json.JSONObject();
++		o.put("seed", Long.toString(this.achsSeed));
++		o.put("gamemode", this.gameMode);
++		o.put("structures", this.field_146341_s);
++		o.put("hardcore", this.field_146337_w);
++		o.put("bonus", this.field_146338_v);
++		o.put("cheats", this.allowCheats);
++		o.put("worldType", this.selectedIndex);
++		o.put("generatorSettings", this.chunkProviderSettingsJson);
++		return o.toString();
++	}
++
++	/** ARCADE: re-creates a world from the parameters saved by achsCreateJson() (used after a mods reload) */
++	public static void launchFromJson(net.minecraft.client.Minecraft mc, String folder, String display, org.json.JSONObject o) {
++		long seed = Long.parseLong(o.optString("seed", "0"));
++		WorldSettings.GameType gt = WorldSettings.GameType.getByName(o.optString("gamemode", "survival"));
++		boolean hardcore = o.optBoolean("hardcore", false);
++		int wt = o.optInt("worldType", 0);
++		if (wt < 0 || wt >= WorldType.worldTypes.length || WorldType.worldTypes[wt] == null) {
++			wt = 0;
++		}
++		WorldSettings ws = new WorldSettings(seed, gt, o.optBoolean("structures", true), hardcore,
++				WorldType.worldTypes[wt]);
++		ws.setWorldName(o.optString("generatorSettings", ""));
++		if (o.optBoolean("bonus", false) && !hardcore) {
++			ws.enableBonusChest();
++		}
++		if (o.optBoolean("cheats", false) && !hardcore) {
++			ws.enableCommands();
++		}
++		mc.launchIntegratedServer(folder, display, ws);
++	}
++
+ 	private void func_146314_g() {
+ 		this.field_146336_i = this.field_146333_g.getText().trim();
+ 
+@@ -204,14 +257,26 @@
+ 		if (parGuiButton.enabled) {
+ 			if (parGuiButton.id == 1) {
+ 				this.mc.displayGuiScreen(this.parentScreen);
++			} else if (parGuiButton.id == 17) {
++				// ARCADE: Mods for the world being created (folder = the folder it will get)
++				this.func_146314_g();
++				net.lax1dude.eaglercraft.v1_8.ModsBridge.open("create", this.field_146336_i,
++						this.field_146333_g.getText().trim());
+ 			} else if (parGuiButton.id == 0) {
+-				this.mc.displayGuiScreen((GuiScreen) null);
+ 				if (this.field_146345_x) {
+ 					return;
+ 				}
++				// ARCADE: per-world mod gating (page may reload with this world's mods and abort)
++				this.func_146314_g();
++				this.achsSeed = this.achsResolveSeed();
++				if (!net.lax1dude.eaglercraft.v1_8.ModsBridge.beforePlayWorld(this.field_146336_i,
++						this.field_146333_g.getText().trim(), this.achsCreateJson())) {
++					return;
++				}
++				this.mc.displayGuiScreen((GuiScreen) null);
+ 
+ 				this.field_146345_x = true;
+-				long i = (new Random()).nextLong();
++				long i = this.achsSeed;
+ 				String s = this.field_146335_h.getText();
+ 				if (!StringUtils.isEmpty(s)) {
+ 					try {
+diff -ruN ws1/src/game/java/net/minecraft/client/gui/GuiIngameMenu.java ws2/src/game/java/net/minecraft/client/gui/GuiIngameMenu.java
+--- ws1/src/game/java/net/minecraft/client/gui/GuiIngameMenu.java	2026-12-11 00:55:19.191468296 -0600
++++ ws2/src/game/java/net/minecraft/client/gui/GuiIngameMenu.java	2026-12-11 01:11:36.340068104 -0600
+@@ -120,6 +120,10 @@
+ 					PauseMenuCustomizeState.icon_serverInfo_L_aspect, PauseMenuCustomizeState.icon_serverInfo_R,
+ 					PauseMenuCustomizeState.icon_serverInfo_R_aspect));
+ 		}
++		if (PauseMenuCustomizeState.serverInfoMode == PauseMenuCustomizeState.DISCORD_MODE_NONE) {
++			// ARCADE: Mods button in the free row (only when the server-info button is not using it)
++			this.buttonList.add(new GuiButton(12, this.width / 2 - 100, this.height / 4 + 72 + b0, 200, 20, "Mods"));
++		}
+ 		if (!hasSentAutoSave) {
+ 			hasSentAutoSave = true;
+ 			SingleplayerServerController.autoSave();
+@@ -145,6 +149,11 @@
+ 			} else {
+ 				this.mc.shutdownIntegratedServer(new GuiMultiplayer(new GuiMainMenu()));
+ 			}
++		case 12:
++			net.lax1dude.eaglercraft.v1_8.ModsBridge.open("pause",
++					this.mc.isIntegratedServerRunning() ? net.lax1dude.eaglercraft.v1_8.ModsBridge.currentWorldFolder : null,
++					this.mc.isIntegratedServerRunning() ? net.lax1dude.eaglercraft.v1_8.ModsBridge.currentWorldDisplay : null);
++			break;
+ 		case 2:
+ 		case 3:
+ 		default:
+diff -ruN ws1/src/game/java/net/minecraft/client/gui/GuiMainMenu.java ws2/src/game/java/net/minecraft/client/gui/GuiMainMenu.java
+--- ws1/src/game/java/net/minecraft/client/gui/GuiMainMenu.java	2026-12-11 00:55:19.191468296 -0600
++++ ws2/src/game/java/net/minecraft/client/gui/GuiMainMenu.java	2026-12-11 01:22:30.711583526 -0600
+@@ -223,6 +223,18 @@
+ 	 */
+ 	public void updateScreen() {
+ 		++this.panoramaTimer;
++		if (achsPendingWorld != null) {
++			// ARCADE: a world launch was queued before the page reloaded with that world's mods
++			final String pwf = achsPendingWorld;
++			achsPendingWorld = null;
++			this.mc.displayGuiScreen(new net.lax1dude.eaglercraft.v1_8.sp.gui.GuiScreenIntegratedServerStartup(this,
++					new Runnable() {
++						public void run() {
++							GuiMainMenu.achsLaunchPending(GuiMainMenu.this.mc, pwf);
++						}
++					}));
++			return;
++		}
+ 		if (downloadOfflineButton != null) {
+ 			downloadOfflineButton.enabled = !UpdateService.shouldDisableDownloadButton();
+ 		}
+@@ -254,7 +266,31 @@
+ 	 * question. Called when the GUI is displayed and when the
+ 	 * window resizes, the buttonList is cleared beforehand.
+ 	 */
++	private static boolean achsPendingChecked = false;
++	private static String achsPendingWorld = null;
++
++	/** ARCADE: launches the world described by the JSON handed over by window.achMods.takePendingWorld() */
++	public static void achsLaunchPending(Minecraft mc, String pw) {
++		try {
++			org.json.JSONObject o = new org.json.JSONObject(pw);
++			String folder = o.getString("folder");
++			String display = o.optString("display", folder);
++			if (o.has("create") && !o.isNull("create")) {
++				GuiCreateWorld.launchFromJson(mc, folder, display, o.getJSONObject("create"));
++			} else {
++				mc.launchIntegratedServer(folder, display, (net.minecraft.world.WorldSettings) null);
++			}
++		} catch (Throwable t) {
++			System.err.println("[achs] Failed to auto-launch pending world: " + pw + " : " + t);
++			mc.displayGuiScreen(new GuiMainMenu());
++		}
++	}
++
+ 	public void initGui() {
++		if (!achsPendingChecked) {
++			achsPendingChecked = true;
++			achsPendingWorld = net.lax1dude.eaglercraft.v1_8.ModsBridge.takePendingWorld();
++		}
+ 		if (viewportTexture == null) {
+ 			viewportTexture = new MainMenuSkyboxTexture(256, 256);
+ 			backgroundTexture = this.mc.getTextureManager().getDynamicTextureLocation("background", viewportTexture);
+@@ -318,19 +354,8 @@
+ 				.add(new GuiButton(1, this.width / 2 - 100, parInt1, I18n.format("menu.singleplayer", new Object[0])));
+ 		this.buttonList.add(new GuiButton(2, this.width / 2 - 100, parInt1 + parInt2 * 1,
+ 				I18n.format("menu.multiplayer", new Object[0])));
+-		if (EaglercraftVersion.mainMenuEnableGithubButton) {
+-			this.buttonList.add(
+-					new GuiButton(14, this.width / 2 - 100, parInt1 + parInt2 * 2, I18n.format("menu.forkOnGitlab")));
+-		} else {
+-			if (EagRuntime.getConfiguration().isEnableDownloadOfflineButton()
+-					&& (EagRuntime.getConfiguration().getDownloadOfflineButtonLink() != null
+-							|| (!EagRuntime.isOfflineDownloadURL() && UpdateService.supported()
+-									&& UpdateService.getClientSignatureData() != null))) {
+-				this.buttonList.add(downloadOfflineButton = new GuiButton(15, this.width / 2 - 100,
+-						parInt1 + parInt2 * 2, I18n.format("update.downloadOffline")));
+-				downloadOfflineButton.enabled = !UpdateService.shouldDisableDownloadButton();
+-			}
+-		}
++		// ARCADE: native Mods button in the vanilla "Realms" slot (replaces GitLab / Download-offline button)
++		this.buttonList.add(new GuiButton(16, this.width / 2 - 100, parInt1 + parInt2 * 2, "Mods"));
+ 	}
+ 
+ 	/**+
+@@ -350,6 +375,10 @@
+ 	 * (Mouse pressed for buttons)
+ 	 */
+ 	protected void actionPerformed(GuiButton parGuiButton) {
++		if (parGuiButton.id == 16) {
++			net.lax1dude.eaglercraft.v1_8.ModsBridge.open("main", null, null);
++			return;
++		}
+ 		if (parGuiButton.id == 0) {
+ 			this.mc.displayGuiScreen(new GuiOptions(this, this.mc.gameSettings));
+ 		}
+diff -ruN ws1/src/game/java/net/minecraft/client/gui/GuiSelectWorld.java ws2/src/game/java/net/minecraft/client/gui/GuiSelectWorld.java
+--- ws1/src/game/java/net/minecraft/client/gui/GuiSelectWorld.java	2026-12-11 00:55:19.192468314 -0600
++++ ws2/src/game/java/net/minecraft/client/gui/GuiSelectWorld.java	2026-12-11 01:11:36.339880480 -0600
+@@ -69,6 +69,7 @@
+ 	private GuiButton selectButton;
+ 	private GuiButton renameButton;
+ 	private GuiButton recreateButton;
++	private GuiButton modsButton;
+ 	private boolean hasRequestedWorlds = false;
+ 	private boolean waitingForWorlds = false;
+ 	private boolean ramdiskMode = false;
+@@ -154,18 +155,21 @@
+ 				I18n.format("selectWorld.select", new Object[0])));
+ 		this.buttonList.add(new GuiButton(3, this.width / 2 + 4, this.height - 52, 150, 20,
+ 				I18n.format("selectWorld.create", new Object[0])));
+-		this.buttonList.add(this.renameButton = new GuiButton(6, this.width / 2 - 154, this.height - 28, 72, 20,
++		// ARCADE: five buttons on the bottom row (Rename / Delete / Backup / Mods / Cancel)
++		this.buttonList.add(this.renameButton = new GuiButton(6, this.width / 2 - 154, this.height - 28, 58, 20,
+ 				I18n.format("selectWorld.rename", new Object[0])));
+-		this.buttonList.add(this.deleteButton = new GuiButton(2, this.width / 2 - 76, this.height - 28, 72, 20,
++		this.buttonList.add(this.deleteButton = new GuiButton(2, this.width / 2 - 92, this.height - 28, 58, 20,
+ 				I18n.format("selectWorld.delete", new Object[0])));
+-		this.buttonList.add(this.recreateButton = new GuiButton(7, this.width / 2 + 4, this.height - 28, 72, 20,
++		this.buttonList.add(this.recreateButton = new GuiButton(7, this.width / 2 - 30, this.height - 28, 58, 20,
+ 				I18n.format("selectWorld.backup", new Object[0])));
+-		this.buttonList.add(new GuiButton(0, this.width / 2 + 82, this.height - 28, 72, 20,
++		this.buttonList.add(this.modsButton = new GuiButton(18, this.width / 2 + 32, this.height - 28, 58, 20, "Mods"));
++		this.buttonList.add(new GuiButton(0, this.width / 2 + 94, this.height - 28, 60, 20,
+ 				I18n.format("gui.cancel", new Object[0])));
+ 		this.selectButton.enabled = false;
+ 		this.deleteButton.enabled = false;
+ 		this.renameButton.enabled = false;
+ 		this.recreateButton.enabled = false;
++		this.modsButton.enabled = false;
+ 	}
+ 
+ 	/**+
+@@ -181,6 +185,9 @@
+ 					GuiYesNo guiyesno = func_152129_a(this, s, this.field_146640_r);
+ 					this.mc.displayGuiScreen(guiyesno);
+ 				}
++			} else if (parGuiButton.id == 18) {
++				net.lax1dude.eaglercraft.v1_8.ModsBridge.open("worlds", this.func_146621_a(this.field_146640_r),
++						this.func_146614_d(this.field_146640_r));
+ 			} else if (parGuiButton.id == 1) {
+ 				this.func_146615_e(this.field_146640_r);
+ 			} else if (parGuiButton.id == 3) {
+@@ -204,6 +211,14 @@
+ 	}
+ 
+ 	public void func_146615_e(int parInt1) {
++		if (!this.field_146634_i) {
++			// ARCADE: per-world mod gating (page may reload with this world's mods and abort the launch)
++			String ps = this.func_146621_a(parInt1);
++			String pd = this.func_146614_d(parInt1);
++			if (ps != null && !net.lax1dude.eaglercraft.v1_8.ModsBridge.beforePlayWorld(ps, pd, null)) {
++				return;
++			}
++		}
+ 		this.mc.displayGuiScreen((GuiScreen) null);
+ 		if (!this.field_146634_i) {
+ 			this.field_146634_i = true;
+@@ -313,6 +328,7 @@
+ 			GuiSelectWorld.this.deleteButton.enabled = flag1;
+ 			GuiSelectWorld.this.renameButton.enabled = flag1;
+ 			GuiSelectWorld.this.recreateButton.enabled = flag1;
++			GuiSelectWorld.this.modsButton.enabled = flag1;
+ 			if (flag && flag1) {
+ 				GuiSelectWorld.this.func_146615_e(i);
+ 			}
+diff -ruN ws1/src/game/java/net/minecraft/client/Minecraft.java ws2/src/game/java/net/minecraft/client/Minecraft.java
+--- ws1/src/game/java/net/minecraft/client/Minecraft.java	2026-12-11 00:55:19.190148819 -0600
++++ ws2/src/game/java/net/minecraft/client/Minecraft.java	2026-12-11 01:11:15.168241128 -0600
+@@ -1843,6 +1843,8 @@
+ 	 * Arguments: World foldername, World ingame name, WorldSettings
+ 	 */
+ 	public void launchIntegratedServer(String folderName, String worldName, WorldSettings worldSettingsIn) {
++		net.lax1dude.eaglercraft.v1_8.ModsBridge.currentWorldFolder = folderName;
++		net.lax1dude.eaglercraft.v1_8.ModsBridge.currentWorldDisplay = worldName;
+ 		this.loadWorld((WorldClient) null);
+ 		renderManager.setEnableFNAWSkins(this.gameSettings.enableFNAWSkins);
+ 		SingleplayerServerController.launchEaglercraftServer(folderName, gameSettings.difficulty.getDifficultyId(),
+diff -ruN ws1/src/lwjgl/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java ws2/src/lwjgl/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java
+--- ws1/src/lwjgl/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 00:55:19.240865699 -0600
++++ ws2/src/lwjgl/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 01:11:07.881492090 -0600
+@@ -355,6 +355,10 @@
+ 		return EnumPlatformAgent.DESKTOP;
+ 	}
+ 	
++	public static String modsBridge(String op, String a, String b, String c) {
++		return "before".equals(op) ? "1" : null;
++	}
++
+ 	public static String getUserAgentString() {
+ 		return "Desktop/" + System.getProperty("os.name");
+ 	}
+diff -ruN ws1/src/main/java/net/lax1dude/eaglercraft/v1_8/ModsBridge.java ws2/src/main/java/net/lax1dude/eaglercraft/v1_8/ModsBridge.java
+--- ws1/src/main/java/net/lax1dude/eaglercraft/v1_8/ModsBridge.java	1969-12-31 18:00:00.000000000 -0600
++++ ws2/src/main/java/net/lax1dude/eaglercraft/v1_8/ModsBridge.java	2026-12-11 01:11:07.880695498 -0600
+@@ -0,0 +1,41 @@
++package net.lax1dude.eaglercraft.v1_8;
++
++import net.lax1dude.eaglercraft.v1_8.internal.PlatformRuntime;
++
++/**
++ * ARCADE MODS BRIDGE: calls page JS (window.__achsMods, window.achMods.*).
++ * All calls are safe no-ops when the page does not define the JS side.
++ */
++public class ModsBridge {
++
++	/** folder/display name of the singleplayer world that is currently running (null otherwise) */
++	public static String currentWorldFolder = null;
++	public static String currentWorldDisplay = null;
++
++	/** window.__achsMods(screen, folder, display) -- screen: main | worlds | create | pause */
++	public static void open(String screen, String folder, String display) {
++		try {
++			PlatformRuntime.modsBridge("open", screen, folder, display);
++		} catch (Throwable t) {
++		}
++	}
++
++	/** window.achMods.beforePlayWorld(folder, display[, createJson]); false = abort launch (page is reloading) */
++	public static boolean beforePlayWorld(String folder, String display, String createJson) {
++		try {
++			String r = PlatformRuntime.modsBridge("before", folder, display, createJson);
++			return r == null || !r.equals("0");
++		} catch (Throwable t) {
++			return true;
++		}
++	}
++
++	/** window.achMods.takePendingWorld(): JSON string {folder,display,create?} or null */
++	public static String takePendingWorld() {
++		try {
++			return PlatformRuntime.modsBridge("pending", null, null, null);
++		} catch (Throwable t) {
++			return null;
++		}
++	}
++}
+diff -ruN ws1/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/gui/GuiScreenIntegratedServerStartup.java ws2/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/gui/GuiScreenIntegratedServerStartup.java
+--- ws1/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/gui/GuiScreenIntegratedServerStartup.java	2026-12-11 00:55:19.278636265 -0600
++++ ws2/src/main/java/net/lax1dude/eaglercraft/v1_8/sp/gui/GuiScreenIntegratedServerStartup.java	2026-12-11 01:22:24.524691675 -0600
+@@ -35,6 +35,15 @@
+ 
+ 	private int counter = 0;
+ 
++	/** ARCADE: if set, run this once the worker is up instead of opening the world list (pending-world auto launch) */
++	private Runnable achsOnStarted = null;
++
++	public GuiScreenIntegratedServerStartup(GuiScreen backScreen, Runnable onStarted) {
++		this.backScreen = backScreen;
++		this.singleThread = false;
++		this.achsOnStarted = onStarted;
++	}
++
+ 	private GuiButton cancelButton;
+ 
+ 	public GuiScreenIntegratedServerStartup(GuiScreen backScreen) {
+@@ -70,6 +79,12 @@
+ 			if(crashReport != null) {
+ 				mc.displayGuiScreen(GuiScreenIntegratedServerBusy.createException(new GuiMainMenu(), "singleplayer.failed.notStarted", crashReport));
+ 			}else if(SingleplayerServerController.isIntegratedServerWorkerStarted()) {
++				if(achsOnStarted != null) {
++					Runnable r = achsOnStarted;
++					achsOnStarted = null;
++					r.run();
++					return;
++				}
+ 				GuiScreen cont = new GuiSelectWorld(backScreen);
+ 				if(SingleplayerServerController.isRunningSingleThreadMode()) {
+ 					cont = new GuiScreenIntegratedServerFailed("singleplayer.failed.singleThreadWarning.1", "singleplayer.failed.singleThreadWarning.2", cont);
+diff -ruN ws1/src/platform-api/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java ws2/src/platform-api/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java
+--- ws1/src/platform-api/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 00:55:19.287005443 -0600
++++ ws2/src/platform-api/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 01:11:07.881327901 -0600
+@@ -37,6 +37,8 @@
+ 
+ 	public static native String getUserAgentString();
+ 
++	public static native String modsBridge(String op, String a, String b, String c);
++
+ 	public static native EnumPlatformOS getPlatformOS();
+ 
+ 	public static native boolean requireSSL();
+diff -ruN ws1/src/teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java ws2/src/teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java
+--- ws1/src/teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 00:55:19.292413105 -0600
++++ ws2/src/teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 01:11:07.881028276 -0600
+@@ -526,6 +526,15 @@
+ 		return EnumPlatformAgent.getFromUA(getUserAgentString());
+ 	}
+ 
++	@JSBody(params = { "op", "a", "b", "c" }, script = "try {"
++			+ "var w = window; var m = w.achMods;"
++			+ "if (op === 'open') { if (typeof w.__achsMods === 'function') w.__achsMods(a, b || null, c || null); return null; }"
++			+ "if (op === 'before') { if (!m || typeof m.beforePlayWorld !== 'function') return '1'; var r = m.beforePlayWorld(a, b, c || undefined); return (r === false) ? '0' : '1'; }"
++			+ "if (op === 'pending') { if (!m || typeof m.takePendingWorld !== 'function') return null; var p = m.takePendingWorld(); if (p === null || p === undefined) return null; return (typeof p === 'string') ? p : JSON.stringify(p); }"
++			+ "} catch (e) { console.error('[achs] mods bridge error', e); }"
++			+ "return (op === 'before') ? '1' : null;")
++	public static native String modsBridge(String op, String a, String b, String c);
++
+ 	@JSBody(params = { }, script = "return navigator.userAgent||null;")
+ 	public static native String getUserAgentString();
+ 
+diff -ruN ws1/src/wasm-gc-teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java ws2/src/wasm-gc-teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java
+--- ws1/src/wasm-gc-teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 00:55:19.296434872 -0600
++++ ws2/src/wasm-gc-teavm/java/net/lax1dude/eaglercraft/v1_8/internal/PlatformRuntime.java	2026-12-11 01:11:07.881239604 -0600
+@@ -147,6 +147,15 @@
+ 		return EnumPlatformAgent.getFromUA(getUserAgentString());
+ 	}
+ 
++	@JSBody(params = { "op", "a", "b", "c" }, script = "try {"
++			+ "var w = window; var m = w.achMods;"
++			+ "if (op === 'open') { if (typeof w.__achsMods === 'function') w.__achsMods(a, b || null, c || null); return null; }"
++			+ "if (op === 'before') { if (!m || typeof m.beforePlayWorld !== 'function') return '1'; var r = m.beforePlayWorld(a, b, c || undefined); return (r === false) ? '0' : '1'; }"
++			+ "if (op === 'pending') { if (!m || typeof m.takePendingWorld !== 'function') return null; var p = m.takePendingWorld(); if (p === null || p === undefined) return null; return (typeof p === 'string') ? p : JSON.stringify(p); }"
++			+ "} catch (e) { console.error('[achs] mods bridge error', e); }"
++			+ "return (op === 'before') ? '1' : null;")
++	public static native String modsBridge(String op, String a, String b, String c);
++
+ 	@JSBody(params = { }, script = "return navigator.userAgent||null;")
+ 	public static native String getUserAgentString();
+ 
+--- ws1/target_teavm_javascript/javascript/OfflineDownloadTemplate.txt	2026-12-11 00:55:19.299835067 -0600
++++ ws2/target_teavm_javascript/javascript/OfflineDownloadTemplate.txt	2026-12-11 01:13:19.440992739 -0600
+@@ -35,22 +35,38 @@
+ <meta property="og:type" content="website" />
+ <meta property="og:title" content="EaglercraftX 1.8 Offline" />
+ <meta property="og:description" content="this file is not a website, whoever uploaded it to this URL is a dumbass" />
++<script src="../mods-boot.js"></script>
+ <script type="text/javascript">
+ "use strict";
+ var relayId = Math.floor(Math.random() * 3);
+ 
+ // %%%%%%%%% launch options %%%%%%%%%%%%
+ 
+-window.eaglercraftXOpts = {
++window.eaglercraftXOpts = Object.assign(window.eaglercraftXOpts || {}, {
+ 	container: "game_frame",
+ 	worldsDB: "worlds",
++	servers: [
++		{ addr: "wss://eagler.arcadecampushub.online/", name: "PatentSMP" }
++	],
+ 	relays: [
+-		{ addr: "wss://relay.deev.is/", comment: "lax1dude relay #1", primary: relayId == 0 },
+-		{ addr: "wss://relay.lax1dude.net/", comment: "lax1dude relay #2", primary: relayId == 1 },
+-		{ addr: "wss://relay.shhnowisnottheti.me/", comment: "ayunami relay #1", primary: relayId == 2 }
+-	]
+-};
+-
++		{ addr: "wss://relay.deev.is/", comment: "lax1dude relay #1", primary: relayId === 0 },
++		{ addr: "wss://relay.lax1dude.net/", comment: "lax1dude relay #2", primary: relayId === 1 },
++		{ addr: "wss://relay.shhnowisnottheti.me/", comment: "ayunami relay #1", primary: relayId === 2 }
++	],
++	checkRelaysForUpdates: false,
++	noInitialModGui: true
++});
++try {
++	var __qs = new URLSearchParams(window.location.search);
++	var __srv = __qs.get("server");
++	if (__srv) window.eaglercraftXOpts.joinServer = /eagler\.arcadecampushub/i.test(__srv) ? __srv : "wss://eagler.arcadecampushub.online/";
++} catch (e) {}
++try {
++	if (!localStorage.getItem("_patentsmpEaglerOnly1")) {
++		localStorage.setItem("_patentsmpEaglerOnly1", "1");
++		localStorage.removeItem("_eaglercraftX.s");
++	}
++} catch (e) {}
+ // %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+ 
+ </script>
+@@ -69,19 +85,64 @@
+ 	var launchCountdownNumberElement = null;
+ 	var launchCountdownProgressElement = null;
+ 	var launchSkipCountdown = false;
++	var achsGateOpen = true;
++
++	var achsAudioAllowed = function() {
++		try { if (navigator.userActivation) return navigator.userActivation.hasBeenActive; /* same test the game itself uses */ } catch (e) {}
++		try { if (navigator.getAutoplayPolicy) return navigator.getAutoplayPolicy("audiocontext") === "allowed"; } catch (e) {}
++		try {
++			var AC = window.AudioContext || window.webkitAudioContext;
++			if (!AC) return true;
++			var probe = new AC();
++			var ok = probe.state === "running";
++			probe.close();
++			return ok;
++		} catch (e) { return true; }
++	};
++	var achsUnlockAudio = function() {
++		try {
++			var AC = window.AudioContext || window.webkitAudioContext;
++			if (AC) { var c = new AC(); if (c.resume) c.resume(); setTimeout(function() { try { c.close(); } catch (e) {} }, 500); }
++		} catch (e) {}
++	};
++	var achsShowPlayGate = function(onPlay) {
++		var gate = document.createElement("div");
++		gate.id = "achs_play_gate";
++		gate.setAttribute("style", "position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0b0f;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;cursor:pointer;user-select:none;");
++		gate.innerHTML = '<button type="button" style="font:600 22px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px 44px;border-radius:12px;border:0;background:#3ba55d;color:#fff;cursor:pointer;box-shadow:0 6px 24px rgba(59,165,93,.35);">Click to play</button><div style="font-size:14px;opacity:.65;">Minecraft needs one click to turn on sound</div>';
++		var go = function(ev) {
++			if (ev && ev.type === "keydown" && (ev.key === "Tab" || ev.key === "Shift")) return;
++			document.removeEventListener("keydown", go, true);
++			gate.removeEventListener("click", go);
++			achsUnlockAudio();
++			if (gate.parentNode) gate.parentNode.removeChild(gate);
++			onPlay();
++		};
++		gate.addEventListener("click", go);
++		document.addEventListener("keydown", go, true);
++		(document.body || document.documentElement).appendChild(gate);
++		try { gate.querySelector("button").focus(); } catch (e) {}
++	};
+ 
+ 	var launchTick = function() {
++		if(launchCounter > 100 || launchSkipCountdown) {
++			if(achsGateOpen) {
++				clearInterval(launchInterval);
++				setTimeout(function() { document.body.removeChild(document.getElementById("launch_countdown_screen")); document.body.style.backgroundColor = "black"; main(); }, 50);
++			}
++			return;
++		}
+ 		launchCountdownNumberElement.innerText = "" + Math.floor(6.0 - launchCounter * 0.06);
+ 		launchCountdownProgressElement.style.width = "" + launchCounter + "%";
+-		if(++launchCounter > 100 || launchSkipCountdown) {
+-			clearInterval(launchInterval);
+-			setTimeout(function() { document.body.removeChild(document.getElementById("launch_countdown_screen")); document.body.style.backgroundColor = "black"; main(); }, 50);
+-		}
++		++launchCounter;
+ 	};
+-
+ 	window.addEventListener("load", function() {
+ 		launchCountdownNumberElement = document.getElementById("launchCountdownNumber");
+ 		launchCountdownProgressElement = document.getElementById("launchCountdownProgress");
++		if (!achsAudioAllowed()) {
++			achsGateOpen = false;
++			achsShowPlayGate(function() { achsGateOpen = true; launchSkipCountdown = true; });
++		}
+ 		launchInterval = setInterval(launchTick, 50);
+ 		document.getElementById("skipCountdown").addEventListener("click", function() {
+ 			launchSkipCountdown = true;
+@@ -104,5 +165,6 @@
+ <p style="margin-top:30px;"><button id="skipCountdown" autofocus>Skip Countdown</button>&emsp;<button id="bootMenu">Enter Boot Menu</button></p></div>
+ </div>
+ </div>
++<script src="../mods-menu.js" defer></script>
+ </body>
+ </html>

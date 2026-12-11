@@ -16,21 +16,28 @@ The 26.1.2 gateway (Velocity + the EaglercraftXVelocity plugin, WS on
 127.0.0.1:25560) runs on the PatentSMP machine and is exposed at
 `wss://mc.arcadecampushub.online` through a Cloudflare Tunnel.
 
-## In-game Mods menu (`mods-menu.js`)
+## Modded 1.8.8 client + in-game Mods hub
 
-Both clients load `../mods-menu.js`, which adds a Minecraft-styled **Mods** button (bottom-right, shown
-whenever a menu is up) and a full Mods screen:
+`1.8.8/index.html` is **EaglercraftX u53 built from source with the EaglerForge ModAPI injected** (about 75 MB, a
+single offline file). The game itself draws a native **Mods** button on the main menu, the world list, the
+world-creation screen and the pause menu. `1.12.2` stays vanilla (client mods and resource packs only).
 
-- **Client Mods**: FPS, CPS, keystrokes, clock, zoom (hold C), fullbright, vibrance, cinematic bars.
-  They run in the page around the game, so they work in singleplayer, LAN and on any server.
-- **Resource Packs**: Modrinth search; a pack is fed to the game's own importer
-  (Options > Resource Packs > Open resource pack / Open Resource Pack Folder).
-- **Share & Join**: the current set becomes a code / invite link (`?mods=...`). Opening one shows a
-  "Mods required" screen first. Sets can be saved by name (e.g. per world).
-- **Server rules**: `server-mods.json` lists servers that REQUIRE mods (`requireMods` = client mod ids,
-  `requirePacks` = Modrinth project ids). A player who connects without them is refused with the Add
-  screen. PatentSMP currently requires nothing; add ids to turn it on.
+- **Real mods** (`mods/*.js`, listed in `mods/mods.json`): new blocks (ruby ore, marble, glow, bounce, neon...), new items
+  (ruby tools, apple, recipes), chat commands (/home, /heal, /fly, /speed, /tpx, /gm ...), extra game rules usable with
+  `/gamerule` (doFallDamage, doHunger, mobHealthMultiplier, pvp, instantMine) and QoL.
+- **Per world**: each world has its own mod list (`localStorage achMods.v3`). Mods load when the page starts, so picking
+  Play on a world whose mods differ reloads the page once and auto-opens the world (`mods-boot.js`, `achMods.beforePlayWorld`,
+  `takePendingWorld`). Worlds without a list use your defaults. Blocks/items are flagged "world-changing".
+- **Hub** (`mods-menu.js`): Catalog, This world / New world, Client mods (FPS, CPS, keystrokes, zoom, fullbright...),
+  Resource Packs (Modrinth), Share (invite link / code) and the `server-mods.json` requirement gate
+  (`requireMods`, `requireWorldMods`, `requirePacks`).
+- Adding a mod: drop `mods/<id>.js` (a ModAPI script) and add it to `mods/mods.json`.
 
-It cannot run Forge/Fabric `.jar` mods or change game rules/blocks: the clients are minified compiled
-JavaScript with no mod loader (the EaglerForge injector rejects them), and rebuilding them needs the
-unavailable Eaglercraft source. Tested on 1.8.8 (u41) and 1.12.2 (u2).
+### Rebuilding the client
+The client is not minified so the injector can patch it. Recipe, Java changes (native buttons, world gating, auto-launch)
+and the exact diff are in the arcade workspace notes (`stage/TRACK-A.md`, `trackA.diff`). Source is the public
+EaglercraftX u53 workspace (Gradle, JDK 17, `obfuscated=false`), then `node cli.js built.html out.html /eaglerforge`
+from github.com/eaglerforge/EaglerForgeInjector.
+
+Caveats: the first run shows the game's own content-warning/profile screens until a username is set; changing a world's
+mods restarts the game once; LAN/multiplayer with custom blocks needs everyone on the same mods.
