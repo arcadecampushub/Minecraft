@@ -1,0 +1,6 @@
+{
+  "_doc": "Servers listed here can REQUIRE mods. A player who joins without them is refused and shown the Add screen. match = the server's host (as in wss://HOST/). requireMods = client mod ids from mods-menu.js (fps, cps, keys, clock, zoom, bright, vibrance, cinema). requirePacks = Modrinth resource pack project ids.",
+  "rules": [
+    { "match": "eagler.arcadecampushub.online", "name": "PatentSMP Eaglercraft", "requireMods": [], "requirePacks": [] }
+  ]
+}
