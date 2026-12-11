@@ -15,3 +15,11 @@ world up to a signed-in account.
 The 26.1.2 gateway (Velocity + the EaglercraftXVelocity plugin, WS on
 127.0.0.1:25560) runs on the PatentSMP machine and is exposed at
 `wss://mc.arcadecampushub.online` through a Cloudflare Tunnel.
+
+## Mods panel (`mods-panel.js`)
+
+Both clients load `../mods-panel.js`, which adds a **Mods** button inside the game: browse Modrinth
+resource/texture packs for the client's version, add one, and it is fed to the game's own pack
+importer (Options > Resource Packs > Open resource pack / Open Resource Pack Folder). Profiles are
+saved in localStorage. It does not load Forge/Fabric `.jar` mods; the browser builds are minified and
+the EaglerForge injector rejects them. Tested on 1.8.8 (u41) and 1.12.2 (u2).
