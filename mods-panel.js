@@ -153,7 +153,7 @@
         if (!store.installed.some(function (x) { return x.id === (proj.project_id || proj.id); }))
           store.installed.push({ id: proj.project_id || proj.id, title: proj.title, slug: proj.slug, icon: proj.icon_url || proj.icon || "" });
         save(store);
-        toast(proj.title + " is ready. In the game: Options > Resource Packs > Open resource pack. It will be added automatically.");
+        toast(proj.title + " is ready. In the game: Options > Resource Packs > " + OPENBTN + ". It will be added automatically.");
       });
     }).catch(function (e) { toast((e && e.message) || "Download failed. Check your connection.", true); })
       .then(function () { btn.disabled = false; btn.textContent = old; render(); });
