@@ -24,7 +24,7 @@
   if (!/\/$/.test(BASE)) BASE += "/";
   var UI_BASE = (SCRIPT_SRC ? SCRIPT_SRC.replace(/[?#].*$/, "").replace(/[^\/]*$/, "") : BASE) + "ui/";
   var MANIFEST_URL = (window.__achModsInfo && window.__achModsInfo.manifestUrl) || new URL("mods/mods.json", BASE).href;
-  var VER = (/\/(1\.8\.8|1\.12\.2)(\/|$)/.exec(location.pathname) || [0, /12/.test(document.title) ? "1.12.2" : "1.8.8"])[1];
+  var VER = (/\/(1\.8\.8|1\.12\.2|1\.5\.2)(-fixed)?(\/|$)/.exec(location.pathname) || [0, /12/.test(document.title) ? "1.12.2" : "1.8.8"])[1];
   var OPENBTN = VER === "1.12.2" ? "Open Resource Pack Folder" : "Open resource pack";
   var LS = "achMods.v3", LS_OLD = "achMods.v2", SS_PENDING = "achMods.pending", SS_DRAFT = "achMods.createDraft", SS_GUARD = "achMods.guard";
   var MAX_MB = 60;
