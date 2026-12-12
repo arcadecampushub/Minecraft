@@ -1,66 +1,434 @@
 {
-  "version": 1,
-  "libs": ["mods/lib/AsyncSink.js"],
-  "mods": [
-    {
-      "id": "blocks-pack",
-      "name": "Marble & Ruby Blocks",
-      "description": "7 new blocks with generated textures: Ruby Ore, Block of Ruby, Glow Block (light 15), Bounce Block (launches you, no fall damage), Marble, Marble Bricks, Neon Brick. Creative inventory (Building Blocks tab), placeable, breakable, saved in the world.",
-      "version": "1.0.0",
-      "kind": "blocks",
-      "file": "mods/blocks-pack.js",
-      "needs": [],
-      "icon": "R",
-      "affectsWorld": true,
-      "author": "Arcade Campus"
-    },
-    {
-      "id": "items-pack",
-      "name": "Ruby Items",
-      "description": "Ruby gem, Ruby Sword/Pickaxe/Axe/Shovel (harvest level 3, 900 uses, 6.5-dmg sword), Ruby Apple (food) and recipes: Ruby Ore smelts to Ruby, 9 Rubies <-> Block of Ruby, tools, apple.",
-      "version": "1.0.0",
-      "kind": "items",
-      "file": "mods/items-pack.js",
-      "needs": ["blocks-pack"],
-      "icon": "S",
-      "affectsWorld": true,
-      "author": "Arcade Campus"
-    },
-    {
-      "id": "commands-pack",
-      "name": "Chat Commands",
-      "description": "/modhelp /sethome /home /delhome /heal /feed /fly /speed <n> /day /night /clear-weather /tpx x y z /gm <0-3>. Needs cheats/op like vanilla commands.",
-      "version": "1.0.0",
-      "kind": "commands",
-      "file": "mods/commands-pack.js",
-      "needs": [],
-      "icon": "/",
-      "affectsWorld": false,
-      "author": "Arcade Campus"
-    },
-    {
-      "id": "gamerules-pack",
-      "name": "Extra Game Rules",
-      "description": "Adds /gamerule doFallDamage, doHunger, mobHealthMultiplier, pvp, instantMine. Stored in the world's level.dat.",
-      "version": "1.0.0",
-      "kind": "rules",
-      "file": "mods/gamerules-pack.js",
-      "needs": [],
-      "icon": "G",
-      "affectsWorld": false,
-      "author": "Arcade Campus"
-    },
-    {
-      "id": "qol-pack",
-      "name": "Quality of Life",
-      "description": "Coordinates HUD (/hud), death point message (/deathpoint), auto-sprint (/autosprint).",
-      "version": "1.0.0",
-      "kind": "qol",
-      "file": "mods/qol-pack.js",
-      "needs": [],
-      "icon": "Q",
-      "affectsWorld": false,
-      "author": "Arcade Campus"
-    }
-  ]
+ "version": 1,
+ "libs": [
+  "mods/lib/AsyncSink.js",
+  "mods/lib/tex-loader.js"
+ ],
+ "mods": [
+  {
+   "id": "blocks-pack",
+   "name": "Marble & Ruby Blocks",
+   "description": "7 new blocks with generated textures: Ruby Ore, Block of Ruby, Glow Block (light 15), Bounce Block (launches you, no fall damage), Marble, Marble Bricks, Neon Brick. Creative inventory (Building Blocks tab), placeable, breakable, saved in the world.",
+   "version": "1.0.0",
+   "kind": "blocks",
+   "file": "mods/blocks-pack.js",
+   "needs": [],
+   "icon": "R",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "items-pack",
+   "name": "Ruby Items",
+   "description": "Ruby gem, Ruby Sword/Pickaxe/Axe/Shovel (harvest level 3, 900 uses, 6.5-dmg sword), Ruby Apple (food) and recipes: Ruby Ore smelts to Ruby, 9 Rubies <-> Block of Ruby, tools, apple.",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/items-pack.js",
+   "needs": [
+    "blocks-pack"
+   ],
+   "icon": "S",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "commands-pack",
+   "name": "Chat Commands",
+   "description": "/modhelp /sethome /home /delhome /heal /feed /fly /speed <n> /day /night /clear-weather /tpx x y z /gm <0-3>. Needs cheats/op like vanilla commands.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/commands-pack.js",
+   "needs": [],
+   "icon": "/",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "gamerules-pack",
+   "name": "Extra Game Rules",
+   "description": "Adds /gamerule doFallDamage, doHunger, mobHealthMultiplier, pvp, instantMine. Stored in the world's level.dat.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/gamerules-pack.js",
+   "needs": [],
+   "icon": "G",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "qol-pack",
+   "name": "Quality of Life",
+   "description": "Coordinates HUD (/hud), death point message (/deathpoint), auto-sprint (/autosprint).",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/qol-pack.js",
+   "needs": [],
+   "icon": "Q",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-ores",
+   "name": "Ores: Tin, Copper, Silver, Sapphire",
+   "description": "New ores that generate in newly created chunks (copper y16-80, tin y8-70, silver y4-40, sapphire y2-30; ruby ore too when Marble & Ruby Blocks is on) + ingots, nuggets, sapphire gem, storage blocks and smelting/compacting recipes.",
+   "version": "1.0.0",
+   "kind": "blocks",
+   "file": "mods/m1-ores.js",
+   "needs": [],
+   "icon": "O",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-armor-tools",
+   "name": "Tools & Armor Sets",
+   "description": "Sword/pickaxe/axe/shovel/hoe + helmet/chestplate/leggings/boots for Copper, Tin, Silver and Sapphire, plus Ruby hoe and a full Ruby armor set (the other Ruby tools come from Ruby Items). Custom materials, armor layer textures, recipes.",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m1-armor-tools.js",
+   "needs": [
+    "m1-ores",
+    "items-pack"
+   ],
+   "icon": "A",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-decor",
+   "name": "Decor Blocks",
+   "description": "16 coloured lamps (light 15), 16 coloured concretes, glass bricks, 4 plank and 4 stone/brick variants with stairs, 2 lanterns. Find them in Building Blocks / Decorations (creative search works).",
+   "version": "1.0.0",
+   "kind": "blocks",
+   "file": "mods/m1-decor.js",
+   "needs": [],
+   "icon": "D",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-food",
+   "name": "Food & Berry Bushes",
+   "description": "Cheese, toast, cheese sandwich, berry pie, golden cheese/berries, berry juice drink, blueberry seeds that grow on a crop bush (wild bushes also generate in new chunks).",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m1-food.js",
+   "needs": [],
+   "icon": "F",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-magic",
+   "name": "Magic Wands",
+   "description": "Fireball Wand, Lightning Wand, Teleport Wand and Healing Staff; right-click, with cooldowns.",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m1-magic.js",
+   "needs": [],
+   "icon": "M",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-explosives",
+   "name": "TNT Variants",
+   "description": "Mega TNT, Nuke-lite TNT, Dirt TNT and Bounce TNT with their own fuse and effect. Light with flint & steel or redstone.",
+   "version": "1.0.0",
+   "kind": "blocks",
+   "file": "mods/m1-explosives.js",
+   "needs": [],
+   "icon": "X",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-storage",
+   "name": "Portable Storage",
+   "description": "Ender Pouch (portable ender chest) and Ender Crate block opening your ender chest inventory.",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m1-storage.js",
+   "needs": [],
+   "icon": "S",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-mobs",
+   "name": "Mob Tweaks & Boss",
+   "description": "Zombies drop copper nuggets, pigs drop extra food, chickens extra eggs, and the Boss Summoner item spawns a buffed Boss Zombie with loot.",
+   "version": "1.0.0",
+   "kind": "mobs",
+   "file": "mods/m1-mobs.js",
+   "needs": [],
+   "icon": "B",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m1-tools-extra",
+   "name": "Hammer & Excavator",
+   "description": "Hammer and Excavator (3x3 mining), Giant Pickaxe (5x5).",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m1-tools-extra.js",
+   "needs": [],
+   "icon": "H",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-veinminer",
+   "name": "Vein Miner",
+   "description": "Sneak + pickaxe on an ore mines the whole connected vein (cap 64, max 256), normal drops and tool wear. /veinminer [on|off|toggle|cap n].",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-veinminer.js",
+   "needs": [],
+   "icon": "V",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-timber",
+   "name": "Timber",
+   "description": "Axe on a tree log fells the whole tree (cap 64); optional leaf removal and sapling replant. /timber.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-timber.js",
+   "needs": [],
+   "icon": "T",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-autosmelt",
+   "name": "Auto-Smelt",
+   "description": "/autosmelt: mined iron/gold ore, sand and logs drop ingots, glass and charcoal.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-autosmelt.js",
+   "needs": [],
+   "icon": "A",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-magnet",
+   "name": "Item Magnet",
+   "description": "/magnet [on|off|radius n]: dropped items and XP orbs fly to you.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-magnet.js",
+   "needs": [],
+   "icon": "M",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-deathchest",
+   "name": "Death Chest",
+   "description": "On death your items go into a chest (double if needed) at the death point, with coordinates in chat. /deathchest [mode chest|keep|off].",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-deathchest.js",
+   "needs": [],
+   "icon": "D",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-warps",
+   "name": "Warps & Back",
+   "description": "/warp set|list|del|<name>, /back, /spawn, /setspawn. Saved per world.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m2-warps.js",
+   "needs": [],
+   "icon": "W",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-kits",
+   "name": "Kits",
+   "description": "/kit list|starter|miner|builder|farmer|pvp with real-time cooldowns saved per world.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m2-kits.js",
+   "needs": [],
+   "icon": "K",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-worldtools",
+   "name": "WorldEdit-lite",
+   "description": "/pos1 /pos2 /set /replace /sphere /copy /paste /undo /clearitems /mobclear (50k block cap, batched).",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m2-worldtools.js",
+   "needs": [],
+   "icon": "E",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-chatplus",
+   "name": "Chat Plus",
+   "description": "&-colour codes, /nick, /note(s), /rules, /seed, /coords, /ping, /timestamps, /clear chat.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m2-chatplus.js",
+   "needs": [],
+   "icon": "C",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-qol2",
+   "name": "HUD+",
+   "description": "Armor + held-tool durability, compass heading, biome, light level, clock. /hud <element> toggles.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-qol2.js",
+   "needs": [],
+   "icon": "H",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-fly",
+   "name": "Flight+",
+   "description": "/flight, /flyspeed, /jetpack (2x speed, burns hunger), /nofall; also /fly and /speed if Chat Commands is absent.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-fly.js",
+   "needs": [],
+   "icon": "F",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-teleport",
+   "name": "Teleports",
+   "description": "/top, /jump (look-at block), /bed (/tphere), /compass-target with HUD line.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m2-teleport.js",
+   "needs": [],
+   "icon": "P",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-minigames",
+   "name": "Minigames",
+   "description": "/parkour start, /spleef-arena, /arena build: generated courses/arenas, removable.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m2-minigames.js",
+   "needs": [],
+   "icon": "G",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  },
+  {
+   "id": "m2-stats",
+   "name": "Stats",
+   "description": "/stats and /stats top: blocks broken, mobs killed, deaths, distance, playtime per world.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m2-stats.js",
+   "needs": [],
+   "icon": "S",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
+  }
+ ]
 }

@@ -36,6 +36,43 @@
       ctx.putImageData(img, 0, 0);
       return c.toDataURL("image/png");
     };
+
+    // ---- ArcadeTex: PNG-first texture loader (see lib/tex-loader.js; identical logic, inlined so every pack works alone) ----
+    if (!globalThis.ArcadeTex) {
+      var AT = globalThis.ArcadeTex = { loaded: [], fallback: [] };
+      AT.base = function () {
+        var u = AC.libUrl();
+        return u ? u.replace(/lib\/AsyncSink\.js(\?.*)?$/, "") : null; // .../mods/
+      };
+      AT.fetchPng = async function (url) {
+        var r = await fetch(url, { cache: "no-cache" });
+        if (!r.ok) return null;
+        var buf = await r.arrayBuffer(), b = new Uint8Array(buf);
+        if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4E || b[3] !== 0x47) return null; // not a PNG (e.g. SPA 200 html)
+        return new Blob([buf], { type: "image/png" });
+      };
+      // load(modId, fileName, canvasFallbackFn[, w, h]) -> Promise<dataURL>; PNG is resampled to w x h (default 16x16)
+      AT.load = async function (modId, file, fallback, w, h) {
+        w = w || 16; h = h || w;
+        var base = AT.base();
+        if (base) {
+          try {
+            var blob = await AT.fetchPng(base + "tex/" + modId + "/" + file);
+            if (blob) {
+              var bmp = await createImageBitmap(blob);
+              var c = document.createElement("canvas"); c.width = w; c.height = h;
+              var ctx = c.getContext("2d"); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+              ctx.clearRect(0, 0, w, h); ctx.drawImage(bmp, 0, 0, w, h);
+              AT.loaded.push(modId + "/" + file);
+              return c.toDataURL("image/png");
+            }
+          } catch (e) { console.warn("[ArcadeTex] could not use " + modId + "/" + file + ", using fallback", e); }
+        }
+        AT.fallback.push(modId + "/" + file);
+        return typeof fallback === "function" ? fallback() : fallback;
+      };
+    }
+    AC.png = function (modId, file, fallback, w, h) { return globalThis.ArcadeTex.load(modId, file, fallback, w, h); };
     AC.urlList = function () {
       var urls = [];
       try { new URLSearchParams(location.search).getAll("mod").forEach(function (u) { urls.push(u); }); } catch (e) { }
@@ -47,6 +84,7 @@
       if (window.ARCADE_MODS_BASE) return window.ARCADE_MODS_BASE.replace(/\/?$/, "/") + "lib/AsyncSink.js";
       var urls = AC.urlList(), i, u;
       for (i = 0; i < urls.length; i++) { u = urls[i]; if (/\/lib\/AsyncSink\.js(\?|#|$)/.test(u)) return u; }
+      for (i = 0; i < urls.length; i++) { u = urls[i]; var mm = u.match(/^(.*\/lib\/)tex-loader\.js(\?|#|$)/); if (mm) return mm[1] + "AsyncSink.js"; }
       for (i = 0; i < urls.length; i++) {
         u = urls[i];
         if (/^https?:|^\//.test(u)) { var m = u.match(/^(.*\/)(?:lib\/)?[^\/]*\.js(?:[?#].*)?$/); if (m) return m[1] + "lib/AsyncSink.js"; }
@@ -167,7 +205,7 @@
 
 
   // Runs in the client realm AND (stringified) in the server worker. Must be self-contained.
-  function ArcadeBlocksRegister() {
+  function ArcadeBlocksRegister(isServer) {
     var G = globalThis;
     G.__arcade = G.__arcade || { blocks: {}, items: {} };
     var DEFS = [
@@ -181,18 +219,22 @@
     ];
 
     function fixupBlockIds() {
-      var blockRegistry = ModAPI.util.wrap(ModAPI.reflect.getClassById("net.minecraft.block.Block").staticVariables.blockRegistry).getCorrective();
-      var BLOCK_STATE_IDS = ModAPI.util.wrap(ModAPI.reflect.getClassById("net.minecraft.block.Block").staticVariables.BLOCK_STATE_IDS).getCorrective();
-      blockRegistry.registryObjects.hashTableKToV.forEach(function (entry) {
-        if (entry) {
-          var block = entry.value;
+      var BlockClass = ModAPI.reflect.getClassById("net.minecraft.block.Block");
+      // Registers every state of every mod block in Block.BLOCK_STATE_IDS. (The stock approach of walking blockRegistry.registryObjects.hashTableKToV
+      // silently skips ~20% of the entries, those blocks then had state id -1 and could not be placed: setBlockState returned false.)
+      var blockRegistry = ModAPI.util.wrap(BlockClass.staticVariables.blockRegistry).getCorrective();
+      var BLOCK_STATE_IDS = ModAPI.util.wrap(BlockClass.staticVariables.BLOCK_STATE_IDS).getCorrective();
+      var all = G.__arcade.blocks;
+      Object.keys(all).forEach(function (k) {
+        try {
+          var block = ModAPI.util.wrap(all[k]).getCorrective();
           var validStates = block.getBlockState().getValidStates();
           var stateArray = validStates.array || [validStates.element];
           stateArray.forEach(function (iblockstate) {
             var i = blockRegistry.getIDForObject(block.getRef()) << 4 | block.getMetaFromState(iblockstate.getRef());
             BLOCK_STATE_IDS.put(iblockstate.getRef(), i);
           });
-        }
+        } catch (e) { console.error("[m1] fixupBlockIds " + k, e); }
       });
     }
 
@@ -256,8 +298,10 @@
       return false;
     }
     if (!setNames()) { var tries = 0, iv = setInterval(function () { if (setNames() || ++tries > 60) clearInterval(iv); }, 250); }
-    if (ModAPI.materials) register();            // client: bootstrap already done
-    else ModAPI.addEventListener("bootstrap", register); // server worker: register at bootstrap
+    // mods can execute in any order: register through G.__m1reg so dependants (items-pack, m1-*) can run us first
+    var REG = G.__m1reg = G.__m1reg || {}, done = false;
+    REG["blocks-pack"] = { run: function () { if (done) return; done = true; register(); } };
+    if (isServer) ModAPI.addEventListener("bootstrap", REG["blocks-pack"].run); else ModAPI.addEventListener("load", REG["blocks-pack"].run);
     return DEFS;
   }
 
@@ -360,7 +404,7 @@
     });
     for (var i = 0; i < DEFS.length; i++) {
       var d = DEFS[i];
-      try { await ArcadeCommon.blockAssets(d.id, NAMES[d.id] || d.id, TEX[d.id]()); }
+      try { await ArcadeCommon.blockAssets(d.id, NAMES[d.id] || d.id, await ArcadeCommon.png("blocks-pack", d.id + ".png", TEX[d.id], 16)); }
       catch (e) { console.error("[blocks-pack] assets failed for " + d.id, e); }
     }
     console.log("[blocks-pack] textures staged");

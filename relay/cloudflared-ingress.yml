@@ -1,0 +1,11 @@
+# Add ONE new block under `ingress:` in your existing cloudflared config (usually ~/.cloudflared/config.yml
+# or /etc/cloudflared/config.yml). Keep your existing eagler.arcadecampushub.online entry exactly as it is.
+# The catch-all `- service: http_status:404` MUST stay the LAST entry.
+ingress:
+  - hostname: eagler.arcadecampushub.online      # (already exists: the PatentSMP game server - leave as is)
+    service: ws://localhost:8081                  # <- whatever you already have
+  - hostname: relay.arcadecampushub.online        # <- NEW: the LAN / shared-world relay
+    service: http://localhost:6699                # cloudflared carries the WebSocket over http:// to the relay
+  - service: http_status:404
+# Create the DNS record once:  cloudflared tunnel route dns <YOUR-TUNNEL-NAME> relay.arcadecampushub.online
+# then restart cloudflared the same way you normally do.

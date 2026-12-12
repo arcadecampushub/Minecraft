@@ -1,0 +1,19 @@
+# Install:  mkdir -p ~/.config/systemd/user && cp arcade-relay.service ~/.config/systemd/user/
+#           (then enable it, see README.md step 3)
+# EDIT the Java path in ExecStart if your Java is elsewhere (any Java 8+ works, e.g. /usr/bin/java).
+[Unit]
+Description=Arcade Campus Hub Eaglercraft shared-world relay (EaglerSPRelay)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/arcade-relay
+ExecStart=%h/.local/jdk/jdk-17.0.21.1+2/bin/java -Xmx128m -jar EaglerSPRelay.jar
+Restart=always
+RestartSec=5
+MemoryMax=300M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

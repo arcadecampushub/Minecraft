@@ -36,6 +36,43 @@
       ctx.putImageData(img, 0, 0);
       return c.toDataURL("image/png");
     };
+
+    // ---- ArcadeTex: PNG-first texture loader (see lib/tex-loader.js; identical logic, inlined so every pack works alone) ----
+    if (!globalThis.ArcadeTex) {
+      var AT = globalThis.ArcadeTex = { loaded: [], fallback: [] };
+      AT.base = function () {
+        var u = AC.libUrl();
+        return u ? u.replace(/lib\/AsyncSink\.js(\?.*)?$/, "") : null; // .../mods/
+      };
+      AT.fetchPng = async function (url) {
+        var r = await fetch(url, { cache: "no-cache" });
+        if (!r.ok) return null;
+        var buf = await r.arrayBuffer(), b = new Uint8Array(buf);
+        if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4E || b[3] !== 0x47) return null; // not a PNG (e.g. SPA 200 html)
+        return new Blob([buf], { type: "image/png" });
+      };
+      // load(modId, fileName, canvasFallbackFn[, w, h]) -> Promise<dataURL>; PNG is resampled to w x h (default 16x16)
+      AT.load = async function (modId, file, fallback, w, h) {
+        w = w || 16; h = h || w;
+        var base = AT.base();
+        if (base) {
+          try {
+            var blob = await AT.fetchPng(base + "tex/" + modId + "/" + file);
+            if (blob) {
+              var bmp = await createImageBitmap(blob);
+              var c = document.createElement("canvas"); c.width = w; c.height = h;
+              var ctx = c.getContext("2d"); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+              ctx.clearRect(0, 0, w, h); ctx.drawImage(bmp, 0, 0, w, h);
+              AT.loaded.push(modId + "/" + file);
+              return c.toDataURL("image/png");
+            }
+          } catch (e) { console.warn("[ArcadeTex] could not use " + modId + "/" + file + ", using fallback", e); }
+        }
+        AT.fallback.push(modId + "/" + file);
+        return typeof fallback === "function" ? fallback() : fallback;
+      };
+    }
+    AC.png = function (modId, file, fallback, w, h) { return globalThis.ArcadeTex.load(modId, file, fallback, w, h); };
     AC.urlList = function () {
       var urls = [];
       try { new URLSearchParams(location.search).getAll("mod").forEach(function (u) { urls.push(u); }); } catch (e) { }
@@ -47,6 +84,7 @@
       if (window.ARCADE_MODS_BASE) return window.ARCADE_MODS_BASE.replace(/\/?$/, "/") + "lib/AsyncSink.js";
       var urls = AC.urlList(), i, u;
       for (i = 0; i < urls.length; i++) { u = urls[i]; if (/\/lib\/AsyncSink\.js(\?|#|$)/.test(u)) return u; }
+      for (i = 0; i < urls.length; i++) { u = urls[i]; var mm = u.match(/^(.*\/lib\/)tex-loader\.js(\?|#|$)/); if (mm) return mm[1] + "AsyncSink.js"; }
       for (i = 0; i < urls.length; i++) {
         u = urls[i];
         if (/^https?:|^\//.test(u)) { var m = u.match(/^(.*\/)(?:lib\/)?[^\/]*\.js(?:[?#].*)?$/); if (m) return m[1] + "lib/AsyncSink.js"; }
@@ -167,7 +205,7 @@
 
 
   // Runs in the client realm AND (stringified) in the server worker. Must be self-contained.
-  function ArcadeItemsRegister() {
+  function ArcadeItemsRegister(isServer) {
     var G = globalThis;
     G.__arcade = G.__arcade || { blocks: {}, items: {} };
     var NAMES = { ruby: "Ruby", ruby_sword: "Ruby Sword", ruby_pickaxe: "Ruby Pickaxe", ruby_axe: "Ruby Axe", ruby_shovel: "Ruby Shovel", ruby_apple: "Ruby Apple" };
@@ -278,15 +316,10 @@
 
     var recipesDone = false;
     function recipesOnce() { if (recipesDone) return; recipesDone = true; recipes(); }
-    if (ModAPI.items && ModAPI.materials) {
-      // client: bootstrap already happened. Register now, recipes once every mod finished loading ("load").
-      register();
-      ModAPI.addEventListener("load", recipesOnce);
-    } else {
-      // server worker: register + add recipes at bootstrap (blocks-pack registers first because it is loaded first).
-      // NOTE: doing this at "serverstart" hangs the integrated server (TeaVM critical section).
-      ModAPI.addEventListener("bootstrap", function () { register(); recipesOnce(); });
-    }
+    // mods can execute in any order: run after blocks-pack through G.__m1reg
+    var REG = G.__m1reg = G.__m1reg || {}, done = false;
+    REG["items-pack"] = { run: function () { if (done) return; done = true; if (REG["blocks-pack"]) REG["blocks-pack"].run(); register(); recipesOnce(); } };
+    if (isServer) ModAPI.addEventListener("bootstrap", REG["items-pack"].run); else ModAPI.addEventListener("load", REG["items-pack"].run);
     return true;
   }
 
@@ -388,7 +421,7 @@
     });
     var ids = Object.keys(NAMES);
     for (var i = 0; i < ids.length; i++) {
-      try { await ArcadeCommon.itemAssets(ids[i], NAMES[ids[i]], TEX[ids[i]](), !!TOOLS[ids[i]]); }
+      try { await ArcadeCommon.itemAssets(ids[i], NAMES[ids[i]], await ArcadeCommon.png("items-pack", ids[i] + ".png", TEX[ids[i]], 16), !!TOOLS[ids[i]]); }
       catch (e) { console.error("[items-pack] assets failed for " + ids[i], e); }
     }
     console.log("[items-pack] textures staged");
