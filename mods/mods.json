@@ -429,6 +429,21 @@
    "versions": [
     "1.8.8"
    ]
+  },
+  {
+   "id": "m3-presets",
+   "name": "World Presets (Skyblock / OneBlock)",
+   "description": "Builds the Skyblock island or runs the OneBlock regenerating block in worlds created with the Presets... button on the Create World screen. Does nothing in other worlds. /oneblock shows your progress.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m3-presets.js",
+   "needs": [],
+   "icon": "P",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8"
+   ]
   }
  ]
 }

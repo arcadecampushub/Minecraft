@@ -1,0 +1,32 @@
+{
+ "mods": {
+  "blocks-pack": "mods/tex/blocks-pack/ruby_ore.png",
+  "commands-pack": "ui:icons/commands-pack.png",
+  "gamerules-pack": "ui:icons/gamerules-pack.png",
+  "items-pack": "mods/tex/items-pack/ruby.png",
+  "m1-armor-tools": "mods/tex/m1-armor-tools/copper_chestplate.png",
+  "m1-decor": "ui:icons/m1-decor.png",
+  "m1-explosives": "ui:icons/m1-explosives.png",
+  "m1-food": "ui:icons/m1-food.png",
+  "m1-magic": "ui:icons/m1-magic.png",
+  "m1-mobs": "ui:icons/m1-mobs.png",
+  "m1-ores": "ui:icons/m1-ores.png",
+  "m1-storage": "ui:icons/m1-storage.png",
+  "m1-tools-extra": "ui:icons/m1-tools-extra.png",
+  "m2-autosmelt": "ui:icons/m2-autosmelt.png",
+  "m2-chatplus": "ui:icons/m2-chatplus.png",
+  "m2-deathchest": "ui:icons/m2-deathchest.png",
+  "m2-fly": "ui:icons/m2-fly.png",
+  "m2-kits": "ui:icons/m2-kits.png",
+  "m2-magnet": "ui:icons/m2-magnet.png",
+  "m2-minigames": "ui:icons/m2-minigames.png",
+  "m2-qol2": "ui:icons/m2-qol2.png",
+  "m2-stats": "ui:icons/m2-stats.png",
+  "m2-teleport": "ui:icons/m2-teleport.png",
+  "m2-timber": "ui:icons/m2-timber.png",
+  "m2-veinminer": "ui:icons/m2-veinminer.png",
+  "m2-warps": "ui:icons/m2-warps.png",
+  "m2-worldtools": "ui:icons/m2-worldtools.png",
+  "qol-pack": "ui:icons/qol-pack.png"
+ }
+}

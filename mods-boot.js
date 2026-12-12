@@ -5,7 +5,8 @@
  *   - window.__achLoadedMods = [ids, in load order]
  *   - window.__achManifest = parsed manifest (or null), window.__achModsInfo = {base, manifestUrl}
  * Rules: sessionStorage['achMods.pending'] ({folder,display}) -> that world's mods (or defaults when the
- * world has no entry); otherwise state.defaults (default []). `needs` is resolved topologically.
+ * world has no entry); {join:{target,kind}, ids:[...]} (join-gate.js) -> exactly those ids;
+ * otherwise state.defaults (default []). `needs` is resolved topologically.
  * Mod base dir = the script's own directory, or <script data-base="...">. Manifest = <base>mods/mods.json.
  * `file` in the manifest is resolved against base (or base+"mods/" if it has no slash).
  * ?nomods in the page URL loads nothing. */
@@ -25,7 +26,10 @@
     var pending = null;
     try { pending = JSON.parse(sessionStorage.getItem("achMods.pending") || "null"); } catch (e) {}
     var want = [];
-    if (pending && typeof pending.folder === "string") {
+    if (pending && pending.join && Array.isArray(pending.ids)) {
+      // join-gate.js "Download all and play": exactly the host's world mods, in the host's order
+      want = pending.ids;
+    } else if (pending && typeof pending.folder === "string") {
       var w = state.worlds && Object.prototype.hasOwnProperty.call(state.worlds, pending.folder) ? state.worlds[pending.folder] : null;
       want = w && Array.isArray(w.ids) ? w.ids : (Array.isArray(state.defaults) ? state.defaults : []);
     } else if (Array.isArray(state.defaults)) want = state.defaults;
