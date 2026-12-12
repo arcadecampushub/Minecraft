@@ -34,7 +34,15 @@
         } catch (e) {}
         window.achPacksVersion = "1.12.2";
 
-        // %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        try {
+	/*ACH-BOOTFIX-V1*/
+	// A saved ".showBootMenu" flag (left by older clients) makes EaglercraftX open its Boot Menu on every
+	// launch instead of the game. Clear it every load and keep the boot menu disabled.
+	for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = localStorage.key(__i); if (__k && /\.showBootMenu$/.test(__k)) localStorage.removeItem(__k); }
+	if (window.eaglercraftXOpts) { window.eaglercraftXOpts.allowBootMenu = false; window.eaglercraftXOpts.showBootMenuOnLaunch = false; }
+	if (/[?&]reset=1/.test(location.search)) { sessionStorage.removeItem("achMods.pending"); sessionStorage.removeItem("achMods.guard"); }
+} catch (e) {}
+// %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     </script>
     <script type="text/javascript">
         "use strict";
