@@ -162,9 +162,12 @@
       // while the async reload is in flight the render loop must not tick texture animations (null frame data crash)
       if (!AC._animHooked) {
         AC._animHooked = true;
-        var uaName = ModAPI.util.getMethodFromPackage("net.minecraft.client.renderer.texture.TextureMap", "updateAnimations");
-        var uaOrig = ModAPI.hooks.methods[uaName];
-        ModAPI.hooks.methods[uaName] = function () { if (AC._reloading) return; return uaOrig.apply(this, arguments); };
+        (ModAPI.is_1_12 ? ["updateAnimations", "tick"] : ["updateAnimations"]).forEach(function (mn) {
+          var uaName = ModAPI.util.getMethodFromPackage("net.minecraft.client.renderer.texture.TextureMap", mn);
+          var uaOrig = ModAPI.hooks.methods[uaName];
+          if (ModAPI.is_1_12 && typeof uaOrig !== "function") return;
+          ModAPI.hooks.methods[uaName] = function () { if (AC._reloading) return; return uaOrig.apply(this, arguments); };
+        });
       }
       AC._reloading = true;
       try { await ModAPI.promisify(ModAPI.mc.refreshResources)(); } finally { AC._reloading = false; }
@@ -188,12 +191,22 @@
     AC.blockAssets = async function (id, name, texUrl, extraModel) {
       AsyncSink.L10N.set("tile." + id + ".name", name);
       await AC.put("models/block/" + id + ".json", JSON.stringify(extraModel || { parent: "block/cube_all", textures: { all: "blocks/" + id } }));
-      await AC.put("models/item/" + id + ".json", JSON.stringify({ parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } }));
+      await AC.put("models/item/" + id + ".json", JSON.stringify(AC.blockItemModel(id)));
       await AC.put("blockstates/" + id + ".json", JSON.stringify({ variants: { normal: [{ model: id }] } }));
       await AC.put("textures/blocks/" + id + ".png", texUrl);
     };
+    // item model of a block: 1.8 needs the old "thirdperson" display block; 1.12 inherits all display transforms from block/block
+    AC.blockItemModel = function (id) {
+      if (ModAPI.is_1_12) return { parent: "block/" + id };
+      return { parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } };
+    };
     AC.itemAssets = async function (id, name, texUrl, tool) {
       AsyncSink.L10N.set("item." + id + ".name", name);
+      if (ModAPI.is_1_12) { // 1.9+ display keys differ; item/generated + item/handheld carry the right transforms
+        await AC.put("models/item/" + id + ".json", JSON.stringify({ parent: tool ? "item/handheld" : "item/generated", textures: { layer0: "items/" + id } }));
+        await AC.put("textures/items/" + id + ".png", texUrl);
+        return;
+      }
       var model = { parent: "builtin/generated", textures: { layer0: "items/" + id }, display: {
         thirdperson: tool ? { rotation: [0, -90, 55], translation: [0, 4.0, 0.5], scale: [0.85, 0.85, 0.85] } : { rotation: [-90, 0, 0], translation: [0, 1, -3], scale: [0.55, 0.55, 0.55] },
         firstperson: tool ? { rotation: [0, -135, 25], translation: [0, 4, 2], scale: [1.7, 1.7, 1.7] } : { rotation: [0, -135, 25], translation: [0, 4, 2], scale: [1.7, 1.7, 1.7] } } };
@@ -216,9 +229,12 @@
     if (!setNames()) { var tries = 0, iv = setInterval(function () { if (setNames() || ++tries > 60) clearInterval(iv); }, 250); }
     var TOOL_STATS = { harvest: 3, uses: 900, eff: 7.5, dmg: 2.5, ench: 18 };
 
+    var IS112 = !!ModAPI.is_1_12;
+    var IDS112 = { ruby: 4200, ruby_sword: 4201, ruby_pickaxe: 4202, ruby_axe: 4203, ruby_shovel: 4204, ruby_apple: 4205 }; // fixed ids on 1.12 (same table as common_m1s)
     function register() {
       var ItemClass = ModAPI.reflect.getClassById("net.minecraft.item.Item");
       var tabs = ModAPI.reflect.getClassById("net.minecraft.creativetab.CreativeTabs").staticVariables;
+      if (IS112) { var T = tabs; tabs = { tabMaterials: T.MATERIALS, tabCombat: T.COMBAT, tabTools: T.TOOLS, tabFood: T.FOOD }; }
       var made = 0;
 
       // custom tool material (enum constructor: name, ordinal, harvestLevel, maxUses, efficiency, damage, enchantability)
@@ -233,7 +249,7 @@
 
       function reg(id, item) {
         item.$setUnlocalizedName(ModAPI.util.str(id));
-        ItemClass.staticMethods.registerItem.method(ModAPI.keygen.item(id), ModAPI.util.str(id), item);
+        ItemClass.staticMethods.registerItem.method(IS112 ? IDS112[id] : ModAPI.keygen.item(id), ModAPI.util.str(id), item);
         G.__arcade.items[id] = item;
         ModAPI.items[id] = item;
         made++;
@@ -251,7 +267,12 @@
         var C = function (n) { return ModAPI.reflect.getClassById("net.minecraft.item." + n); };
         attempt("ruby_sword", function () { reg("ruby_sword", C("ItemSword").constructors[0](material).$setCreativeTab(tabs.tabCombat)); });
         attempt("ruby_pickaxe", function () { reg("ruby_pickaxe", C("ItemPickaxe").constructors[0](material).$setCreativeTab(tabs.tabTools)); });
-        attempt("ruby_axe", function () { reg("ruby_axe", C("ItemAxe").constructors[0](material).$setCreativeTab(tabs.tabTools)); });
+        attempt("ruby_axe", function () {
+          var axe = C("ItemAxe").constructors[0](material);
+          // 1.12 ItemAxe reads ATTACK_DAMAGES[material.ordinal] (5 vanilla entries) -> set damage / speed of the custom material ourselves
+          if (IS112) { axe.$damageVsEntity = 6.0 + TOOL_STATS.dmg; axe.$attackSpeed = -3.0; }
+          reg("ruby_axe", axe.$setCreativeTab(tabs.tabTools));
+        });
         attempt("ruby_shovel", function () { reg("ruby_shovel", C("ItemSpade").constructors[0](material).$setCreativeTab(tabs.tabTools)); });
       }
       attempt("ruby_apple", function () {
@@ -264,7 +285,32 @@
       console.log("[items-pack] registered " + made + " items");
     }
 
+    function recipes112() { // 1.12: JSON recipes (CraftingManager.func_193376_a parses, func_193379_a registers)
+      var A = G.__arcade, ok = 0, it = A.items, bl = A.blocks;
+      var CM = ModAPI.reflect.getClassById("net.minecraft.item.crafting.CraftingManager");
+      var JO = ModAPI.reflect.getClassByName("JSONObject").constructors.findLast(function (x) { return x.length === 1; });
+      function add(name, json) { try { CM.staticMethods.func_193379_a.method(ModAPI.util.str("arcade_" + name), CM.staticMethods.func_193376_a.method(JO(ModAPI.util.str(JSON.stringify(json))))); ok++; } catch (e) { console.error("[items-pack] recipe " + name + " failed", e); } }
+      function I(n, c) { var o = { item: "minecraft:" + n, data: 0 }; if (c) o.count = c; return o; }
+      function shaped(res, n, rows, key) { var k = {}; Object.keys(key).forEach(function (c) { k[c] = I(key[c]); }); add(res + (n > 1 ? "_x" + n : ""), { type: "crafting_shaped", pattern: rows, key: k, result: I(res, n) }); }
+      function shapeless(res, n, ings) { add(res + "_sl", { type: "crafting_shapeless", ingredients: ings.map(function (x) { return I(x); }), result: I(res, n) }); }
+      if (it.ruby && bl.ruby_block) { shaped("ruby_block", 1, ["RRR", "RRR", "RRR"], { R: "ruby" }); shapeless("ruby", 9, ["ruby_block"]); }
+      if (it.ruby) {
+        if (it.ruby_sword) shaped("ruby_sword", 1, ["R", "R", "S"], { R: "ruby", S: "stick" });
+        if (it.ruby_pickaxe) shaped("ruby_pickaxe", 1, ["RRR", " S ", " S "], { R: "ruby", S: "stick" });
+        if (it.ruby_axe) shaped("ruby_axe", 1, ["RR", "RS", " S"], { R: "ruby", S: "stick" });
+        if (it.ruby_shovel) shaped("ruby_shovel", 1, ["R", "S", "S"], { R: "ruby", S: "stick" });
+        if (it.ruby_apple) shapeless("ruby_apple", 1, ["apple", "ruby"]);
+      }
+      if (it.ruby && bl.ruby_ore) {
+        try {
+          var FR = ModAPI.reflect.getClassById("net.minecraft.item.crafting.FurnaceRecipes"), fr = FR.staticMethods.instance.method();
+          FR.methods.addSmeltingRecipeForBlock.method(fr, bl.ruby_ore, ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").constructors[4](it.ruby, 1), 1.0); ok++;
+        } catch (e) { console.error("[items-pack] smelting failed", e); }
+      }
+      console.log("[items-pack] registered " + ok + " recipes (1.12)");
+    }
     function recipes() {
+      if (IS112) return recipes112();
       var A = G.__arcade, ok = 0;
       try {
         var ObjectClass = ModAPI.reflect.getClassById("java.lang.Object").class;

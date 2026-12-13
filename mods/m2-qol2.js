@@ -36,7 +36,7 @@
   });
 
   var BPc = null;
-  function bp(x, y, z) { BPc = BPc || ModAPI.reflect.getClassById("net.minecraft.util.BlockPos").constructors.find(function (c) { return c.length === 3; }); return BPc(x | 0, y | 0, z | 0); }
+  function bp(x, y, z) { BPc = BPc || ModAPI.reflect.getClassById(ModAPI.is_1_12 ? "net.minecraft.util.math.BlockPos" : "net.minecraft.util.BlockPos").constructors.find(function (c) { return c.length === 3; }); return BPc(x | 0, y | 0, z | 0); }
   function col(frac) { return frac > 0.6 ? "\u00a7a" : (frac > 0.3 ? "\u00a7e" : "\u00a7c"); }
   function dur(stack) {
     if (!stack) return null;
@@ -59,12 +59,12 @@
       if (any) out.push("\u00a77Armor \u00a7r" + parts.join("\u00a7r  "));
     }
     if (on.held) {
-      var h = p.getHeldItem(), fh = h ? dur(h) : null;
+      var h = ModAPI.is_1_12 ? p.getHeldItemMainhand() : p.getHeldItem(), fh = h ? dur(h) : null;
       if (fh !== null) out.push("\u00a77Tool \u00a7r" + col(fh) + Math.round(fh * 100) + "% \u00a77(" + (h.getMaxDamage() - h.getItemDamage()) + "/" + h.getMaxDamage() + ")");
     }
     if (on.compass) out.push("\u00a77Facing \u00a7f" + heading(p.rotationYaw));
     var pos = bp(Math.floor(p.posX), Math.floor(p.posY), Math.floor(p.posZ));
-    if (on.biome) { try { var bn = w.getBiomeGenForCoords(pos).biomeName; out.push("\u00a77Biome \u00a7f" + (typeof bn === "string" ? bn : ModAPI.util.ustr(bn && bn.getRef ? bn.getRef() : bn))); } catch (e) { } }
+    if (on.biome) { try { var bn = ModAPI.is_1_12 ? w.getBiome(pos).getBiomeName() : w.getBiomeGenForCoords(pos).biomeName; out.push("\u00a77Biome \u00a7f" + (typeof bn === "string" ? bn : ModAPI.util.ustr(bn && bn.getRef ? bn.getRef() : bn))); } catch (e) { } }
     if (on.light) { try { var l = w.getLightFromNeighbors(pos); out.push("\u00a77Light \u00a7r" + (l <= 7 ? "\u00a7c" : "\u00a7a") + l + (l <= 7 ? " \u00a77(mobs can spawn)" : "")); } catch (e) { } }
     if (on.clock) {
       var d = new Date(), real = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);

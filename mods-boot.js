@@ -45,7 +45,18 @@
     }
     var mods = manifest && Array.isArray(manifest.mods) ? manifest.mods : [];
     var byId = {};
-    mods.forEach(function (m) { if (m && typeof m.id === "string" && typeof m.file === "string") byId[m.id] = m; });
+    /* Game version from the page path: /1.8.8/, /1.12.2/, /1.12.2-fixed/, /1.5.2/ */
+    var vm = /\/(1\.8\.8|1\.12\.2|1\.5\.2)(-[a-z]+)?\//.exec(location.pathname);
+    var GV = vm ? vm[1] : "1.8.8";
+    window.__achGameVersion = GV;
+    /* only our EaglerForge builds can load gameplay mods; the old /1.12.2/ and /1.5.2/ pages have no mod loader */
+    if (!(GV === "1.8.8" || /\/1\.12\.2-fixed\//.test(location.pathname))) mods = [];
+    mods.forEach(function (m) {
+      if (!m || typeof m.id !== "string") return;
+      if (Array.isArray(m.versions) && m.versions.length && m.versions.indexOf(GV) < 0) return; // not for this version
+      var f = (m.files && typeof m.files[GV] === "string") ? m.files[GV] : m.file;
+      if (typeof f === "string") byId[m.id] = { file: f, needs: m.needs };
+    });
     var seen = {}, order = [];
     function visit(id, depth) {
       if (seen[id] || !byId[id] || depth > 50) return;

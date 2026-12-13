@@ -159,9 +159,12 @@
       // while the async reload is in flight the render loop must not tick texture animations (null frame data crash)
       if (!AC._animHooked) {
         AC._animHooked = true;
-        var uaName = ModAPI.util.getMethodFromPackage("net.minecraft.client.renderer.texture.TextureMap", "updateAnimations");
-        var uaOrig = ModAPI.hooks.methods[uaName];
-        ModAPI.hooks.methods[uaName] = function () { if (AC._reloading) return; return uaOrig.apply(this, arguments); };
+        (ModAPI.is_1_12 ? ["updateAnimations", "tick"] : ["updateAnimations"]).forEach(function (mn) {
+          var uaName = ModAPI.util.getMethodFromPackage("net.minecraft.client.renderer.texture.TextureMap", mn);
+          var uaOrig = ModAPI.hooks.methods[uaName];
+          if (ModAPI.is_1_12 && typeof uaOrig !== "function") return;
+          ModAPI.hooks.methods[uaName] = function () { if (AC._reloading) return; return uaOrig.apply(this, arguments); };
+        });
       }
       AC._reloading = true;
       try { await ModAPI.promisify(ModAPI.mc.refreshResources)(); } finally { AC._reloading = false; }
@@ -185,12 +188,22 @@
     AC.blockAssets = async function (id, name, texUrl, extraModel) {
       AsyncSink.L10N.set("tile." + id + ".name", name);
       await AC.put("models/block/" + id + ".json", JSON.stringify(extraModel || { parent: "block/cube_all", textures: { all: "blocks/" + id } }));
-      await AC.put("models/item/" + id + ".json", JSON.stringify({ parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } }));
+      await AC.put("models/item/" + id + ".json", JSON.stringify(AC.blockItemModel(id)));
       await AC.put("blockstates/" + id + ".json", JSON.stringify({ variants: { normal: [{ model: id }] } }));
       await AC.put("textures/blocks/" + id + ".png", texUrl);
     };
+    // item model of a block: 1.8 needs the old "thirdperson" display block; 1.12 inherits all display transforms from block/block
+    AC.blockItemModel = function (id) {
+      if (ModAPI.is_1_12) return { parent: "block/" + id };
+      return { parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } };
+    };
     AC.itemAssets = async function (id, name, texUrl, tool) {
       AsyncSink.L10N.set("item." + id + ".name", name);
+      if (ModAPI.is_1_12) { // 1.9+ display keys differ; item/generated + item/handheld carry the right transforms
+        await AC.put("models/item/" + id + ".json", JSON.stringify({ parent: tool ? "item/handheld" : "item/generated", textures: { layer0: "items/" + id } }));
+        await AC.put("textures/items/" + id + ".png", texUrl);
+        return;
+      }
       var model = { parent: "builtin/generated", textures: { layer0: "items/" + id }, display: {
         thirdperson: tool ? { rotation: [0, -90, 55], translation: [0, 4.0, 0.5], scale: [0.85, 0.85, 0.85] } : { rotation: [-90, 0, 0], translation: [0, 1, -3], scale: [0.55, 0.55, 0.55] },
         firstperson: tool ? { rotation: [0, -135, 25], translation: [0, 4, 2], scale: [1.7, 1.7, 1.7] } : { rotation: [0, -135, 25], translation: [0, 4, 2], scale: [1.7, 1.7, 1.7] } } };
@@ -366,7 +379,7 @@
   TX.blockJson = async function (id, name, model) { // block with a custom model (textures staged separately with kind "tex")
     AsyncSink.L10N.set("tile." + id + ".name", name);
     await ArcadeCommon.put("models/block/" + id + ".json", JSON.stringify(model));
-    await ArcadeCommon.put("models/item/" + id + ".json", JSON.stringify({ parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } }));
+    await ArcadeCommon.put("models/item/" + id + ".json", JSON.stringify(ArcadeCommon.blockItemModel ? ArcadeCommon.blockItemModel(id) : { parent: "block/" + id }));
     await ArcadeCommon.put("blockstates/" + id + ".json", JSON.stringify({ variants: { normal: [{ model: id }] } }));
   };
   TX.listen = function (modId, itemIds, blockIds) {
@@ -380,12 +393,18 @@
 
   function M1ToolsRegister(isServer) {
     // ---- M1 shared registration helpers (inlined INSIDE the stringified server function; runs on client + server worker) ----
+    // Works on 1.8.8 and 1.12.2 (ModAPI.is_1_12). Every 1.12 difference is behind IS112 so the 1.8.8 behaviour is unchanged.
     var G = globalThis;
     G.__arcade = G.__arcade || { blocks: {}, items: {} };
     var H = ModAPI.hooks.methods;
+    var IS112 = !!ModAPI.is_1_12;
     function C(id) { return ModAPI.reflect.getClassById(id); }
     var ItemClass = C("net.minecraft.item.Item"), BlockClass = C("net.minecraft.block.Block");
     var TABS = C("net.minecraft.creativetab.CreativeTabs").staticVariables;
+    if (IS112) { // 1.8 tab names -> 1.12 CreativeTabs fields (lookups below keep using the 1.8 names)
+      var T12 = { tabBlock: "BUILDING_BLOCKS", tabDecorations: "DECORATIONS", tabRedstone: "REDSTONE", tabTransport: "TRANSPORTATION", tabMisc: "MISC", tabFood: "FOOD", tabTools: "TOOLS", tabCombat: "COMBAT", tabBrewing: "BREWING", tabMaterials: "MATERIALS" };
+      var TS = TABS; TABS = {}; Object.keys(T12).forEach(function (k) { TABS[k] = TS[T12[k]]; });
+    }
     function ref(x) { return (x && x.getRef) ? x.getRef() : x; }
     function S(s) { return ModAPI.util.str(s); }
     function attempt(label, fn) { try { return fn(); } catch (e) { console.error("[m1] " + label + " failed", e); return null; } }
@@ -395,6 +414,39 @@
     }
     var propCache = {};
     function prop(obj, name) { var k = propCache[name]; if (!k || !(k in obj)) { k = ModAPI.util.getNearestProperty(obj, name); propCache[name] = k; } return k; }
+    // vanilla item / block by its 1.8 registry-style name ("iron_ingot", "planks"); 1.12 ModAPI.items/blocks are keyed by the Items/Blocks field names (IRON_INGOT, PLANKS)
+    var VREN = { melon_block: "MELON_BLOCK", nether_brick_item: "NETHERBRICK", speckled_melon: "SPECKLED_MELON" };
+    function VI(n) { return ModAPI.items[n] || (IS112 ? (ModAPI.items[VREN[n] || n.toUpperCase()] || null) : null); }
+    function VB(n) { return ModAPI.blocks[n] || (IS112 ? (ModAPI.blocks[VREN[n] || n.toUpperCase()] || null) : null); }
+    function MATL(n) { return ModAPI.materials[n] || (IS112 ? ModAPI.materials[n.replace(/([a-z])([A-Z])/g, "$1_$2").toUpperCase()] : null); }
+    // fixed numeric ids on 1.12 (client and integrated server must agree; ModAPI.keygen can differ between the two realms there)
+    function ID112(kind, name) {
+      var B = G.__arcadeIds112;
+      if (!B) {
+        B = G.__arcadeIds112 = { block: {}, item: {} };
+        var bl = ["ruby_ore", "ruby_block", "glow_block", "bounce_block", "marble", "marble_bricks", "neon_brick"]; // 3000.. (blocks-pack has the same table)
+        bl.forEach(function (n, i) { B.block[n] = 3000 + i; });
+        ["tin", "copper", "silver", "sapphire"].forEach(function (m, i) { B.block[m + "_ore"] = 3010 + i * 2; B.block[m + "_block"] = 3011 + i * 2; });
+        var COL = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "silver", "cyan", "purple", "blue", "brown", "green", "red", "black"];
+        COL.forEach(function (c, i) { B.block["lamp_" + c] = 3020 + i; B.block["concrete_" + c] = 3036 + i; });
+        B.block.glass_bricks = 3052;
+        ["charred_planks", "bleached_planks", "cherry_planks", "mossy_planks", "polished_stone", "stone_tiles", "sandstone_bricks", "dark_bricks"].forEach(function (v, i) { B.block[v] = 3053 + i; B.block[v + "_stairs"] = 3061 + i; });
+        B.block.lantern_warm = 3069; B.block.lantern_cold = 3070; B.block.berry_bush = 3075;
+        ["mega_tnt", "nuke_tnt", "dirt_tnt", "bounce_tnt"].forEach(function (t, i) { B.block[t] = 3080 + i; });
+        B.block.ender_crate = 3085;
+        ["ruby", "ruby_sword", "ruby_pickaxe", "ruby_axe", "ruby_shovel", "ruby_apple"].forEach(function (n, i) { B.item[n] = 4200 + i; }); // items-pack has the same table
+        ["tin_ingot", "tin_nugget", "copper_ingot", "copper_nugget", "silver_ingot", "silver_nugget", "sapphire"].forEach(function (n, i) { B.item[n] = 4210 + i; });
+        ["copper", "tin", "silver", "sapphire", "ruby"].forEach(function (m, mi) {
+          ["sword", "pickaxe", "axe", "shovel", "hoe", "helmet", "chestplate", "leggings", "boots"].forEach(function (k, ki) { if (B.item[m + "_" + k] == null) B.item[m + "_" + k] = 4220 + mi * 10 + ki; });
+        });
+        ["cheese", "toast", "cheese_sandwich", "berry_pie", "golden_cheese", "golden_berries", "berries", "berry_juice"].forEach(function (n, i) { B.item[n] = 4280 + i; });
+        ["fireball_wand", "lightning_wand", "teleport_wand", "healing_staff"].forEach(function (n, i) { B.item[n] = 4290 + i; });
+        B.item.ender_pouch = 4295; B.item.boss_summoner = 4296; B.item.hammer = 4297; B.item.excavator = 4298; B.item.giant_pickaxe = 4299;
+      }
+      var v = B[kind][name];
+      if (v == null) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0; v = (kind === "block" ? 3400 : 4600) + (Math.abs(h) % 500); console.warn("[m1] no fixed 1.12 id for " + name + ", using " + v); }
+      return v;
+    }
     // subclass an engine class: argc = number of ctor args (excluding this); over = {methodName: fn} -> prototype["$"+methodName]
     function subclass(classId, argc, over) {
       var RC = C(classId);
@@ -407,7 +459,7 @@
     function regItem(id, item, tab) {
       item.$setUnlocalizedName(S(id));
       if (tab) item.$setCreativeTab(tab);
-      ItemClass.staticMethods.registerItem.method(ModAPI.keygen.item(id), S(id), item);
+      ItemClass.staticMethods.registerItem.method(IS112 ? ID112("item", id) : ModAPI.keygen.item(id), S(id), item);
       G.__arcade.items[id] = item; ModAPI.items[id] = item;
       return item;
     }
@@ -419,22 +471,28 @@
       return regItem(id, it, tab);
     }
     var SND = { stone: "soundTypeStone", metal: "soundTypeMetal", glass: "soundTypeGlass", wood: "soundTypeWood", gravel: "soundTypeGravel", cloth: "soundTypeCloth", plant: "soundTypeGrass", sand: "soundTypeSand" };
+    var SND12 = { stone: "STONE", metal: "METAL", glass: "GLASS", wood: "WOOD", gravel: "GROUND", cloth: "CLOTH", plant: "PLANT", sand: "SAND", soundTypeStone: "STONE", soundTypeMetal: "METAL", soundTypeGlass: "GLASS", soundTypeWood: "WOOD", soundTypeGravel: "GROUND", soundTypeCloth: "CLOTH", soundTypeGrass: "PLANT", soundTypeSand: "SAND" };
+    function setSound(block, snd) {
+      if (IS112) block.$setSoundType(ref(ModAPI.blockSounds[SND12[snd || "stone"] || "STONE"]));
+      else block.$setStepSound(BlockClass.staticVariables[SND[snd || "stone"] || snd]);
+      return block;
+    }
     function regBlock(id, block, o) {
       o = o || {};
-      block.$setHardness(o.hard == null ? 2.0 : o.hard).$setResistance(o.res == null ? 10.0 : o.res).$setStepSound(BlockClass.staticVariables[SND[o.snd || "stone"] || o.snd]).$setUnlocalizedName(S(id));
+      setSound(block.$setHardness(o.hard == null ? 2.0 : o.hard).$setResistance(o.res == null ? 10.0 : o.res), o.snd).$setUnlocalizedName(S(id));
       if (o.light > 0) block.$setLightLevel(o.light);
       if (o.tab) block.$setCreativeTab(o.tab);
-      BlockClass.staticMethods.registerBlock0.method(ModAPI.keygen.block(id), S(id), block);
-      ItemClass.staticMethods.registerItemBlock0.method(block);
+      BlockClass.staticMethods.registerBlock0.method(IS112 ? ID112("block", id) : ModAPI.keygen.block(id), S(id), block);
+      if (!o.noItem) ItemClass.staticMethods.registerItemBlock0.method(block);
       G.__arcade.blocks[id] = block; ModAPI.blocks[id] = block;
       return block;
     }
     // plain block of a vanilla material (rock, iron, glass, wood, ...); over = prototype overrides
     function plainBlock(id, mat, o, over) {
-      var matRef = ModAPI.materials[mat].getRef();
+      var matRef = MATL(mat).getRef();
       var RC = BlockClass;
       var sup = ModAPI.reflect.getSuper(RC, function (x) { return x.length === 2; });
-      function CB() { sup(this, matRef); this.$defaultBlockState = this.$blockState.$getBaseState(); }
+      function CB() { sup(this, matRef); if (!IS112) this.$defaultBlockState = this.$blockState.$getBaseState(); }
       ModAPI.reflect.prototypeStack(RC, CB);
       Object.keys(over || {}).forEach(function (k) { CB.prototype["$" + k] = over[k]; });
       return regBlock(id, new CB(), o);
@@ -442,7 +500,7 @@
     function fixupBlockIds() {
       // Registers every state of every mod block in Block.BLOCK_STATE_IDS. (The stock approach of walking blockRegistry.registryObjects.hashTableKToV
       // silently skips ~20% of the entries, those blocks then had state id -1 and could not be placed: setBlockState returned false.)
-      var blockRegistry = ModAPI.util.wrap(BlockClass.staticVariables.blockRegistry).getCorrective();
+      var blockRegistry = ModAPI.util.wrap(BlockClass.staticVariables.blockRegistry || BlockClass.staticVariables.REGISTRY).getCorrective();
       var BLOCK_STATE_IDS = ModAPI.util.wrap(BlockClass.staticVariables.BLOCK_STATE_IDS).getCorrective();
       var all = G.__arcade.blocks;
       Object.keys(all).forEach(function (k) {
@@ -465,12 +523,13 @@
       REG[id] = { run: function () { if (done) return; done = true; deps.forEach(function (d) { if (REG[d]) REG[d].run(); else console.warn("[" + id + "] dependency " + d + " is not loaded"); }); fn(); } };
       if (isServer) ModAPI.addEventListener("bootstrap", REG[id].run); else ModAPI.addEventListener("load", REG[id].run);
     }
+    function isBlockObj(x) { try { return BlockClass.instanceOf(ref(x)); } catch (e) { return false; } }
     // ---- recipes (call inside the same moment as registration) ----
     function recipeKit() {
       var ObjectClass = C("java.lang.Object").class, CharCls = C("java.lang.Character"), ItemStack = C("net.minecraft.item.ItemStack");
-      var CM = C("net.minecraft.item.crafting.CraftingManager"), cm = CM.staticMethods.getInstance.method();
+      var CM = C("net.minecraft.item.crafting.CraftingManager"), cm = IS112 ? null : CM.staticMethods.getInstance.method();
       function ch(c) { return CharCls.staticMethods.valueOf.method(c.charCodeAt(0)); }
-      function isBlock(x) { try { return BlockClass.instanceOf(ref(x)); } catch (e) { return false; } }
+      var isBlock = isBlockObj;
       // thing: Item | Block | {i: Item|Block, m: meta}
       function stack(thing, n, meta) {
         if (thing && thing.i) { meta = thing.m; thing = thing.i; }
@@ -478,14 +537,47 @@
         return isBlock(thing) ? ItemStack.constructors[1](ref(thing), n || 1) : ItemStack.constructors[4](ref(thing), n || 1);
       }
       function ing(thing) { return (thing && thing.i) ? stack(thing, 1) : ref(thing); }
+      // 1.12: recipes are JSON objects (CraftingManager.func_193376_a parses, func_193379_a registers under a name)
+      var rn = 0, rx = G.__m1recipeSeq = G.__m1recipeSeq || {};
+      function regName(thing) {
+        var b = isBlock(thing), reg = b ? BlockClass.staticVariables.REGISTRY : ItemClass.staticVariables.REGISTRY;
+        var rl = ModAPI.util.wrap(reg).getNameForObject(ref(thing));
+        return ModAPI.util.ustr(rl.toString().getRef());
+      }
+      function jitem(thing, n, forResult) {
+        var meta = null; if (thing && thing.i) { meta = thing.m; thing = thing.i; }
+        if (!thing) throw new Error("missing ingredient");
+        var o = { item: regName(thing) };
+        if (meta != null) o.data = meta; else if (!forResult && isBlock(thing)) o.data = 32767; else o.data = 0;
+        if (forResult) o.count = n || 1;
+        return o;
+      }
+      function add112(json, hint) {
+        var JO = ModAPI.reflect.getClassByName("JSONObject").constructors.findLast(function (x) { return x.length === 1; });
+        var r = CM.staticMethods.func_193376_a.method(JO(S(JSON.stringify(json))));
+        var nm = "arcade_m1_" + hint; rx[nm] = (rx[nm] || 0) + 1; if (rx[nm] > 1) nm += "_" + rx[nm];
+        CM.staticMethods.func_193379_a.method(S(nm), r);
+      }
       var K = {
         stack: stack,
         shaped: function (result, n, rows, legend) {
+          if (IS112) {
+            var key = {}, used = rows.join(""); // 1.12 rejects legend symbols that the pattern does not use
+            Object.keys(legend).forEach(function (k) { if (used.indexOf(k) >= 0) key[k] = jitem(legend[k], 1, false); });
+            var res = jitem(result, n, true);
+            add112({ type: "crafting_shaped", pattern: rows, key: key, result: res }, res.item.replace(/^.*:/, ""));
+            return;
+          }
           var args = rows.map(function (r) { return S(r); });
           Object.keys(legend).forEach(function (k) { args.push(ch(k)); args.push(ing(legend[k])); });
           CM.methods.addRecipe.method(cm, (result.stack ? result.stack : stack(result, n)), ModAPI.util.makeArray(ObjectClass, args));
         },
         shapeless: function (result, n, ingredients) {
+          if (IS112) {
+            var res = jitem(result, n, true);
+            add112({ type: "crafting_shapeless", ingredients: ingredients.map(function (x) { return jitem(x, 1, false); }), result: res }, res.item.replace(/^.*:/, ""));
+            return;
+          }
           CM.methods.addShapelessRecipe.method(cm, stack(result, n), ModAPI.util.makeArray(ObjectClass, ingredients.map(ing)));
         },
         smelt: function (input, output, xp) {
@@ -496,19 +588,38 @@
       };
       return K;
     }
-    function V(name) { return (G.__arcade.items[name] || G.__arcade.blocks[name] || ModAPI.items[name] || ModAPI.blocks[name]); }
+    function V(name) { return (G.__arcade.items[name] || G.__arcade.blocks[name] || VI(name) || VB(name)); }
+    function chatText(msg) { return C(IS112 ? "net.minecraft.util.text.TextComponentString" : "net.minecraft.util.ChatComponentText").constructors[0](S(msg)); }
     function say(entity, msg) {
-      try { ModAPI.util.wrap(entity).addChatMessage(C("net.minecraft.util.ChatComponentText").constructors[0](S(msg))); } catch (e) { }
+      try { ModAPI.util.wrap(entity).addChatMessage(chatText(msg)); } catch (e) { }
     }
+    // 1.12 helpers
+    function BPos(x, y, z) {
+      var BP = G.__m1BP || (G.__m1BP = C(IS112 ? "net.minecraft.util.math.BlockPos" : "net.minecraft.util.BlockPos").constructors.find(function (c) { return c.length === 3; }));
+      return BP(x | 0, y | 0, z | 0);
+    }
+    function actionResult(stack) { // 1.12 Item.onItemRightClick returns ActionResult<ItemStack>
+      var ER = C("net.minecraft.util.EnumActionResult").staticVariables;
+      return C("net.minecraft.util.ActionResult").constructors[0](ER.SUCCESS, stack);
+    }
+    function heldItem(player, hand) { // 1.8: current item; 1.12: item in the given (or main) hand. Returns raw ItemStack (1.12 may be the EMPTY stack)
+      if (!IS112) return player.$getCurrentEquippedItem();
+      if (!hand) hand = C("net.minecraft.util.EnumHand").staticVariables.MAIN_HAND;
+      return player.$getHeldItem(hand);
+    }
+    function stackItem(st) { if (!st) return null; return IS112 ? st.$getItem() : st[prop(st, "$item")]; }
+    function stackSize(st) { return IS112 ? st.$func_190916_E() : st[prop(st, "$stackSize")]; }
+    function shrink(st, n) { if (IS112) st.$func_190918_g(n || 1); else st.$stackSize = st[prop(st, "$stackSize")] - (n || 1); }
 
     var T = { hammer: { Name: "Hammer", cls: "ItemPickaxe", r: 1, uses: 1561, eff: 6.0, dmg: 3.0 }, excavator: { Name: "Excavator", cls: "ItemSpade", r: 1, uses: 1561, eff: 6.0, dmg: 2.0 }, giant_pickaxe: { Name: "Giant Pickaxe", cls: "ItemPickaxe", r: 2, uses: 3000, eff: 3.0, dmg: 4.0 } };
     function F(o, name) { return o[prop(o, name)]; }
     var busy = false, MATS = null;
     function mats() {
       function ms(l) { return l.map(function (n) { return ModAPI.materials[n] ? ref(ModAPI.materials[n]) : null; }).filter(function (x) { return x; }); }
+      if (IS112) ms = function (l) { return l.map(function (n) { var m = MATL(n); return m ? ref(m) : null; }).filter(function (x) { return x; }); };
       MATS = { ItemPickaxe: ms(["rock", "iron", "anvil", "ice", "packedIce"]), ItemSpade: ms(["ground", "grass", "sand", "snow", "craftedSnow", "clay"]) };
     }
-    function BPos(x, y, z) { return C("net.minecraft.util.BlockPos").constructors[1](x, y, z); }
+    function BPos(x, y, z) { return IS112 ? C("net.minecraft.util.math.BlockPos").constructors.find(function (c) { return c.length === 3; })(x, y, z) : C("net.minecraft.util.BlockPos").constructors[1](x, y, z); }
     function area(id, $stack, $world, $block, $pos, $ent) {
       if (busy || F($world, "$isRemote")) return;
       if (!MATS) mats();
@@ -516,18 +627,19 @@
       try {
         var r = T[id].r, look = $ent.$getLookVec(), lx = F(look, "$xCoord"), ly = F(look, "$yCoord"), lz = F(look, "$zCoord");
         var ax = Math.abs(lx), ay = Math.abs(ly), az = Math.abs(lz), axis = (ay > ax && ay > az) ? "y" : (ax > az ? "x" : "z");
-        var cx = F($pos, "$x"), cy = F($pos, "$y"), cz = F($pos, "$z"), air = ref(ModAPI.blocks.air), bed = ref(ModAPI.blocks.bedrock);
-        var h0 = $block.$getBlockHardness($world, $pos), n = 0;
+        var cx = F($pos, "$x"), cy = F($pos, "$y"), cz = F($pos, "$z"), air = ref(VB("air")), bed = ref(VB("bedrock"));
+        // 1.12: $block is the IBlockState that was broken; hardness/material take the state
+        var h0 = IS112 ? $block.$getBlock().$getBlockHardness($block, $world, $pos) : $block.$getBlockHardness($world, $pos), n = 0;
         for (var a = -r; a <= r; a++) for (var b = -r; b <= r; b++) {
           if (!a && !b) continue;
           var x, y, z;
           if (axis === "y") { x = cx + a; z = cz + b; y = cy; } else if (axis === "x") { x = cx; y = cy + b; z = cz + a; } else { z = cz; x = cx + a; y = cy + b; }
-          var p = BPos(x, y, z), st = $world.$getBlockState(p), bl = F(st, "$block");
+          var p = BPos(x, y, z), st = $world.$getBlockState(p), bl = IS112 ? st.$getBlock() : F(st, "$block");
           if (bl === air || bl === bed) continue;
-          var hh = bl.$getBlockHardness($world, p);
+          var hh = IS112 ? bl.$getBlockHardness(st, $world, p) : bl.$getBlockHardness($world, p);
           if (hh < 0 || hh > h0 + 4) continue;
           // only blocks of the materials this tool class is meant for (pickaxe: stone/metal/ice, shovel: ground/sand/snow/clay)
-          var mt = bl.$getMaterial(); if (MATS[T[id].cls].indexOf(mt) < 0) continue;
+          var mt = IS112 ? bl.$getMaterial(st) : bl.$getMaterial(); if (MATS[T[id].cls].indexOf(mt) < 0) continue;
           $world.$destroyBlock(p, 1); n++;
         }
         if (n > 0) $stack.$damageItem(Math.max(1, Math.floor(n / 3)), $ent);
@@ -553,11 +665,10 @@
       console.log("[m1-tools-extra] registered");
     }
     function recipes() {
-      var K = recipeKit(), I = ModAPI.items, B = ModAPI.blocks, A = G.__arcade.items, n = 0;
-      var iron = I.iron_ingot, dia = I.diamond;
-      if (A.hammer) attempt("hammer", function () { K.shaped(A.hammer, 1, ["III", "ISI", " S "], { I: B.iron_block, S: I.stick }); n++; });
-      if (A.excavator) attempt("excavator", function () { K.shaped(A.excavator, 1, [" I ", "ISI", " S "], { I: B.iron_block, S: I.stick }); n++; });
-      if (A.giant_pickaxe) attempt("giant", function () { K.shaped(A.giant_pickaxe, 1, ["DDD", " S ", " S "], { D: B.diamond_block, S: I.stick }); n++; });
+      var K = recipeKit(), A = G.__arcade.items, n = 0;
+      if (A.hammer) attempt("hammer", function () { K.shaped(A.hammer, 1, ["III", "ISI", " S "], { I: VB("iron_block"), S: VI("stick") }); n++; });
+      if (A.excavator) attempt("excavator", function () { K.shaped(A.excavator, 1, [" I ", "ISI", " S "], { I: VB("iron_block"), S: VI("stick") }); n++; });
+      if (A.giant_pickaxe) attempt("giant", function () { K.shaped(A.giant_pickaxe, 1, ["DDD", " S ", " S "], { D: VB("diamond_block"), S: VI("stick") }); n++; });
       console.log("[m1-tools-extra] registered " + n + " recipes");
     }
     defineMod("m1-tools-extra", [], function () { register(); recipes(); });

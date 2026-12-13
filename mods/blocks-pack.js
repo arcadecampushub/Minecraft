@@ -162,9 +162,12 @@
       // while the async reload is in flight the render loop must not tick texture animations (null frame data crash)
       if (!AC._animHooked) {
         AC._animHooked = true;
-        var uaName = ModAPI.util.getMethodFromPackage("net.minecraft.client.renderer.texture.TextureMap", "updateAnimations");
-        var uaOrig = ModAPI.hooks.methods[uaName];
-        ModAPI.hooks.methods[uaName] = function () { if (AC._reloading) return; return uaOrig.apply(this, arguments); };
+        (ModAPI.is_1_12 ? ["updateAnimations", "tick"] : ["updateAnimations"]).forEach(function (mn) {
+          var uaName = ModAPI.util.getMethodFromPackage("net.minecraft.client.renderer.texture.TextureMap", mn);
+          var uaOrig = ModAPI.hooks.methods[uaName];
+          if (ModAPI.is_1_12 && typeof uaOrig !== "function") return;
+          ModAPI.hooks.methods[uaName] = function () { if (AC._reloading) return; return uaOrig.apply(this, arguments); };
+        });
       }
       AC._reloading = true;
       try { await ModAPI.promisify(ModAPI.mc.refreshResources)(); } finally { AC._reloading = false; }
@@ -188,12 +191,22 @@
     AC.blockAssets = async function (id, name, texUrl, extraModel) {
       AsyncSink.L10N.set("tile." + id + ".name", name);
       await AC.put("models/block/" + id + ".json", JSON.stringify(extraModel || { parent: "block/cube_all", textures: { all: "blocks/" + id } }));
-      await AC.put("models/item/" + id + ".json", JSON.stringify({ parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } }));
+      await AC.put("models/item/" + id + ".json", JSON.stringify(AC.blockItemModel(id)));
       await AC.put("blockstates/" + id + ".json", JSON.stringify({ variants: { normal: [{ model: id }] } }));
       await AC.put("textures/blocks/" + id + ".png", texUrl);
     };
+    // item model of a block: 1.8 needs the old "thirdperson" display block; 1.12 inherits all display transforms from block/block
+    AC.blockItemModel = function (id) {
+      if (ModAPI.is_1_12) return { parent: "block/" + id };
+      return { parent: "block/" + id, display: { thirdperson: { rotation: [10, -45, 170], translation: [0, 1.5, -2.75], scale: [0.375, 0.375, 0.375] } } };
+    };
     AC.itemAssets = async function (id, name, texUrl, tool) {
       AsyncSink.L10N.set("item." + id + ".name", name);
+      if (ModAPI.is_1_12) { // 1.9+ display keys differ; item/generated + item/handheld carry the right transforms
+        await AC.put("models/item/" + id + ".json", JSON.stringify({ parent: tool ? "item/handheld" : "item/generated", textures: { layer0: "items/" + id } }));
+        await AC.put("textures/items/" + id + ".png", texUrl);
+        return;
+      }
       var model = { parent: "builtin/generated", textures: { layer0: "items/" + id }, display: {
         thirdperson: tool ? { rotation: [0, -90, 55], translation: [0, 4.0, 0.5], scale: [0.85, 0.85, 0.85] } : { rotation: [-90, 0, 0], translation: [0, 1, -3], scale: [0.55, 0.55, 0.55] },
         firstperson: tool ? { rotation: [0, -135, 25], translation: [0, 4, 2], scale: [1.7, 1.7, 1.7] } : { rotation: [0, -135, 25], translation: [0, 4, 2], scale: [1.7, 1.7, 1.7] } } };
@@ -222,7 +235,7 @@
       var BlockClass = ModAPI.reflect.getClassById("net.minecraft.block.Block");
       // Registers every state of every mod block in Block.BLOCK_STATE_IDS. (The stock approach of walking blockRegistry.registryObjects.hashTableKToV
       // silently skips ~20% of the entries, those blocks then had state id -1 and could not be placed: setBlockState returned false.)
-      var blockRegistry = ModAPI.util.wrap(BlockClass.staticVariables.blockRegistry).getCorrective();
+      var blockRegistry = ModAPI.util.wrap(BlockClass.staticVariables.blockRegistry || BlockClass.staticVariables.REGISTRY).getCorrective();
       var BLOCK_STATE_IDS = ModAPI.util.wrap(BlockClass.staticVariables.BLOCK_STATE_IDS).getCorrective();
       var all = G.__arcade.blocks;
       Object.keys(all).forEach(function (k) {
@@ -242,16 +255,20 @@
       var ItemClass = ModAPI.reflect.getClassById("net.minecraft.item.Item");
       var BlockClass = ModAPI.reflect.getClassById("net.minecraft.block.Block");
       var blockSuper = ModAPI.reflect.getSuper(BlockClass, function (x) { return x.length === 2; });
-      var tabBlock = ModAPI.reflect.getClassById("net.minecraft.creativetab.CreativeTabs").staticVariables.tabBlock;
+      var IS112 = !!ModAPI.is_1_12;
+      var tabBlock = ModAPI.reflect.getClassById("net.minecraft.creativetab.CreativeTabs").staticVariables[IS112 ? "BUILDING_BLOCKS" : "tabBlock"];
+      // 1.12: fixed ids (client and integrated server must agree), upper-case material / sound names
+      var IDS112 = { ruby_ore: 3000, ruby_block: 3001, glow_block: 3002, bounce_block: 3003, marble: 3004, marble_bricks: 3005, neon_brick: 3006 };
+      var SND112 = { soundTypeStone: "STONE", soundTypeMetal: "METAL", soundTypeGlass: "GLASS", soundTypeGravel: "GROUND" };
       var made = 0;
       DEFS.forEach(function (def) {
         try {
-          var material = ModAPI.materials[def.mat];
+          var material = ModAPI.materials[IS112 ? def.mat.toUpperCase() : def.mat];
           if (!material) throw new Error("unknown material " + def.mat);
           var matRef = material.getRef();
           function CustomBlock() {
             blockSuper(this, matRef);
-            this.$defaultBlockState = this.$blockState.$getBaseState();
+            if (!IS112) this.$defaultBlockState = this.$blockState.$getBaseState();
             this.$setCreativeTab(tabBlock);
           }
           ModAPI.reflect.prototypeStack(BlockClass, CustomBlock);
@@ -275,11 +292,11 @@
           }
           var block = (new CustomBlock())
             .$setHardness(def.hard)
-            .$setResistance(def.res)
-            .$setStepSound(BlockClass.staticVariables[def.snd])
-            .$setUnlocalizedName(ModAPI.util.str(def.id));
+            .$setResistance(def.res);
+          if (IS112) block.$setSoundType(ModAPI.blockSounds[SND112[def.snd]].getRef()); else block.$setStepSound(BlockClass.staticVariables[def.snd]);
+          block.$setUnlocalizedName(ModAPI.util.str(def.id));
           if (def.light > 0) block.$setLightLevel(def.light);
-          BlockClass.staticMethods.registerBlock0.method(ModAPI.keygen.block(def.id), ModAPI.util.str(def.id), block);
+          BlockClass.staticMethods.registerBlock0.method(IS112 ? IDS112[def.id] : ModAPI.keygen.block(def.id), ModAPI.util.str(def.id), block);
           ItemClass.staticMethods.registerItemBlock0.method(block);
           G.__arcade.blocks[def.id] = block;
           ModAPI.blocks[def.id] = block;

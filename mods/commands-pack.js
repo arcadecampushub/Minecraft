@@ -1,4 +1,4 @@
-/* commands-pack: Chat Commands  (Arcade Campus, ModAPI / EaglerForgeInjector 2.7.x, Eaglercraft 1.8.8)
+/* commands-pack: Chat Commands  (Arcade Campus, ModAPI / EaglerForgeInjector 2.7.x, EaglercraftX 1.8.8 + Eaglercraft 1.12.2)
  * /modhelp /sethome /home /delhome /heal /feed /fly /speed <n> /day /night /tpx x y z /gm <0-3|s|c|a|sp> /clear-weather
  * Implemented as real intercepts of the server's `processcommand` event (CommandHandler.executeCommand),
  * running inside the integrated-server worker. Works in singleplayer and when opened to LAN.
@@ -19,6 +19,7 @@
     G.__arcadeCommandsInstalled = true;
 
     var PREFIX = "\u00a7b[Arcade] \u00a7r";
+    var V12 = !!ModAPI.is_1_12; // same file runs on EaglercraftX 1.8.8 and on the moddable Eaglercraft 1.12.2
     var HELP = [
       ["/modhelp", "this list"],
       ["/sethome | /home | /delhome", "save / teleport to / delete your home (kept per world)"],
@@ -64,7 +65,7 @@
     // ---------- helpers ----------
     function reply(sender, msg, bad) {
       try {
-        var comp = ModAPI.reflect.getClassById("net.minecraft.util.ChatComponentText").constructors[0](ModAPI.util.str(PREFIX + (bad ? "\u00a7c" : "\u00a7a") + msg));
+        var comp = ModAPI.reflect.getClassById(V12 ? "net.minecraft.util.text.TextComponentString" : "net.minecraft.util.ChatComponentText").constructors[0](ModAPI.util.str(PREFIX + (bad ? "\u00a7c" : "\u00a7a") + msg));
         sender.addChatMessage(comp);
       } catch (e) { console.error("[commands-pack] reply failed", e); }
     }
@@ -140,10 +141,12 @@
         var n = parseFloat(args[0]);
         if (isNaN(n) || n < 0 || n > 10) return reply(sender, "Usage: /speed <0-10>  (1 = normal)", true);
         var cap = p.capabilities;
-        cap.setFlySpeed(0.05 * n);
-        try { cap.walkSpeed0 = 0.1 * n; } catch (e) { }
+        if (V12) cap.flySpeed = 0.05 * n; else cap.setFlySpeed(0.05 * n); // setFlySpeed is stripped from the 1.12 build
+        if (V12) { try { cap.walkSpeed = 0.1 * n; } catch (e) { } }
+        else { try { cap.walkSpeed0 = 0.1 * n; } catch (e) { } }
         // walking speed in 1.8.8 is driven by the movementSpeed attribute (synced to the client)
-        var attr = ModAPI.reflect.getClassById("net.minecraft.entity.SharedMonsterAttributes").staticVariables.movementSpeed;
+        var SMA = ModAPI.reflect.getClassById("net.minecraft.entity.SharedMonsterAttributes").staticVariables;
+        var attr = V12 ? SMA.MOVEMENT_SPEED : SMA.movementSpeed;
         p.getEntityAttribute(attr).setBaseValue(0.1 * n);
         p.sendPlayerAbilities();
         reply(sender, "Speed multiplier set to " + n + ".");

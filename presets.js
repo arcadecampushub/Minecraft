@@ -26,6 +26,8 @@
   var PATH = location.pathname;
   var VER = /\/1\.5\.2(\/|-)/.test(PATH) ? "1.5.2" : /\/1\.12\.2(\/|-)/.test(PATH) ? "1.12.2" : /\/1\.8\.8(\/|-)/.test(PATH) ? "1.8.8"
     : (/1\.5\.2/.test(document.title) ? "1.5.2" : /1\.12/.test(document.title) ? "1.12.2" : "1.8.8");
+  /* clients with our native Java buttons + Java auto-create (EaglerForge builds) */
+  var NATIVE = VER === "1.8.8" || /\/1\.12\.2-fixed\//.test(PATH);
   var FIXED = /1\.12\.2-fixed/.test(PATH);
   var SS_AUTO = "achPresets.autoload";
   var MOD_ID = "m3-presets";
@@ -392,7 +394,15 @@
     var cj = { seed: String(randSeed()), gamemode: "survival", structures: false, hardcore: false, bonus: false, cheats: false, worldType: 1, generatorSettings: gen };
     var man = window.__achManifest, inMan = !!(man && Array.isArray(man.mods) && man.mods.some(function (m) { return m && m.id === MOD_ID; }));
     if (!inMan) toast("Mod '" + MOD_ID + "' is missing from mods/mods.json; the world will be created but stay empty.", true);
-    var p = (folder ? Promise.resolve(folder) : existingFolders(STORE["1.8.8"]).then(function (ex) { return folderFor(display, ex); }));
+    var lookup = VER === "1.8.8" ? existingFolders(STORE["1.8.8"]) : STORE["1.12.2"].db().then(idbOpen).then(function (db) {
+      var os = db.transaction("filesystem").objectStore("filesystem");
+      return req(os.getAllKeys()).then(function (keys) {
+        db.close(); var set = {};
+        keys.forEach(function (k) { var pth = Array.isArray(k) ? k[0] : k; if (typeof pth !== "string") return; var seg = pth.split("/"); for (var i = 0; i < seg.length - 1; i++) if (/^worlds/.test(seg[i]) && seg[i + 1]) { set[seg[i + 1].toLowerCase()] = seg[i + 1]; break; } });
+        return set;
+      });
+    }).catch(function () { return {}; });
+    var p = (folder ? Promise.resolve(folder) : lookup.then(function (ex) { return folderFor(display, ex); }));
     return p.then(function (fold) {
       var ids = [];
       try { var d = JSON.parse(sessionStorage.getItem("achMods.createDraft") || "null"); if (Array.isArray(d)) ids = d; } catch (e) {}
@@ -423,7 +433,7 @@
     busy = true;
     // the folder from the Java screen only fits if the name was not changed in the picker
     var fold188 = ctx && ctx.folder && ctx.display === display ? ctx.folder : null;
-    if (VER === "1.8.8") return create188(presetId, fold188, display).finally(function () { busy = false; });
+    if (NATIVE) return create188(presetId, fold188, display).finally(function () { busy = false; });
     return writeWorld(VER, presetId, display, ctx && ctx.opts).then(function (r) {
       busy = false;
       try { sessionStorage.setItem(SS_AUTO, JSON.stringify({ folder: r.folder, display: r.display, t: Date.now() })); } catch (e) {}
@@ -511,16 +521,16 @@
     nameIn.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter" && !go.disabled) go.click(); if (e.key === "Escape") close(); });
     nameIn.addEventListener("keyup", function (e) { e.stopPropagation(); }); nameIn.addEventListener("keypress", function (e) { e.stopPropagation(); });
     if (ctx.display && ctx.display !== "New World") { nameIn.value = ctx.display; nameIn.dataset.touched = "1"; }
-    if (VER === "1.8.8" && ctx.folder && ctx.display && ctx.display !== "New World") { nameIn.value = ctx.display; nameIn.dataset.touched = "1"; }
+    if (NATIVE && ctx.folder && ctx.display && ctx.display !== "New World") { nameIn.value = ctx.display; nameIn.dataset.touched = "1"; }
     var row = el("div", "row"), go = el("button", "btn", "Create Preset World"), cancel = el("button", "btn", "Cancel");
     go.disabled = true; row.appendChild(go); row.appendChild(cancel); box.appendChild(row);
     var msg = el("div", "msg"); box.appendChild(msg);
     cancel.addEventListener("click", close);
     go.addEventListener("click", function () {
       if (!sel) return;
-      go.disabled = true; cancel.disabled = true; msg.className = "msg"; msg.textContent = VER === "1.8.8" ? "Preparing the world, the game reloads once..." : "Writing the world into the game's storage...";
+      go.disabled = true; cancel.disabled = true; msg.className = "msg"; msg.textContent = NATIVE ? "Preparing the world, the game reloads once..." : "Writing the world into the game's storage...";
       create(sel, nameIn.value.trim() || null, ctx).then(function (res) {
-        if (VER === "1.8.8") return;
+        if (NATIVE) return;
         msg.textContent = "Created \"" + res.display + "\" (" + res.files + " files). Reloading and opening it...";
         setTimeout(reloadPage, 700);
       }, function (e) { msg.className = "msg err"; msg.textContent = "Failed: " + (e && e.message || e); go.disabled = false; cancel.disabled = false; });
@@ -561,7 +571,7 @@
      GUI layout is deterministic (gui scale s): the Create-World screen has a black name field at
      (W/2-100,60,200,20) and buttons at (W/2-75,115) and (W/2-75,187); the title screen has 3 wide buttons
      from y=H/4+48; the world list has its two bottom rows of buttons. */
-  if (VER !== "1.8.8") {
+  if (!NATIVE) {
     try {
       var gc = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, attrs) {
@@ -721,7 +731,7 @@
   };
   function start() {
     ui();
-    if (VER !== "1.8.8") { installFab(); setInterval(loop, 700); }
+    if (!NATIVE) { installFab(); setInterval(loop, 700); }
     if (auto) toast("Opening \"" + auto.display + "\"...");
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

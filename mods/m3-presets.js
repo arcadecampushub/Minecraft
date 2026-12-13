@@ -26,9 +26,10 @@
     if (G.__m3presets) return;
     G.__m3presets = { ver: 1 };
     var U = ModAPI.util;
+    var IS112 = !!ModAPI.is_1_12;
     function js(s) { return U.ustr(s && s.getRef ? s.getRef() : s); }
     function str(s) { return U.str(String(s)); }
-    var BPc = ModAPI.reflect.getClassById("net.minecraft.util.BlockPos").constructors.find(function (x) { return x.length === 3; });
+    var BPc = ModAPI.reflect.getClassById(IS112 ? "net.minecraft.util.math.BlockPos" : "net.minecraft.util.BlockPos").constructors.find(function (x) { return x.length === 3; });
     function bp(x, y, z) { return BPc(x | 0, y | 0, z | 0); }
     var stCache = {};
     function mkState(id, meta) {   // raw IBlockState ref (wrapped proxies must not be passed back into Java methods)
@@ -39,8 +40,8 @@
     function setB(W, x, y, z, id, meta) { return W.setBlockState(bp(x, y, z), mkState(id, meta || 0), 2); }
     function idAt(W, x, y, z) { var st = W.getBlockState(bp(x, y, z)); return U.getIdFromBlock(st.getBlock().getRef()); }
     var CCT = null;
-    function say(p, msg) { try { CCT = CCT || ModAPI.reflect.getClassById("net.minecraft.util.ChatComponentText").constructors[0]; p.addChatMessage(CCT(str(msg))); } catch (e) { } }
-    function players() { var out = []; try { var l = ModAPI.server.serverConfigManager.playerEntityList; for (var i = 0, n = l.size(); i < n; i++) out.push(l.get(i)); } catch (e) { } return out; }
+    function say(p, msg) { try { CCT = CCT || ModAPI.reflect.getClassById(IS112 ? "net.minecraft.util.text.TextComponentString" : "net.minecraft.util.ChatComponentText").constructors[0]; p.addChatMessage(CCT(str(msg))); } catch (e) { } }
+    function players() { var out = []; try { var l = IS112 ? ModAPI.server.getPlayerList().playerEntityList : ModAPI.server.serverConfigManager.playerEntityList; for (var i = 0, n = l.size(); i < n; i++) out.push(l.get(i)); } catch (e) { } return out; }
     /* the overworld, but only once a player is fully in the game (never touch the world while it is still loading
        or while the join is in progress) */
     function world0() {
@@ -48,6 +49,14 @@
       for (var i = 0; i < ps.length; i++) {
         try {
           var p = ps[i];
+          if (IS112) { // wrapper misses the renamed fields ($connection0); WorldProvider.getDimensionType() hangs the worker here -> use Entity.dimension
+            var pr = p.getRef(), conn = pr[U.getNearestProperty(pr, "$connection")];
+            if (!conn || (pr[U.getNearestProperty(pr, "$ticksExisted")] | 0) < 10) continue;
+            if ((pr[U.getNearestProperty(pr, "$dimension")] | 0) !== 0) continue;
+            var w12 = p.getServerWorld();
+            if (w12) return w12;
+            continue;
+          }
           if (!p.playerNetServerHandler || (p.ticksExisted | 0) < 10) continue;
           var w = p.getServerForPlayer();
           if (w && w.provider && w.provider.getDimensionId && w.provider.getDimensionId() !== 0) continue;
@@ -61,14 +70,15 @@
       try { console.error("[m3-presets] " + where, e); } catch (x) { }
       if (errShown++ < 3) players().forEach(function (p) { say(p, "\u00a7c[Presets] " + where + " failed: " + String(e && e.message || e).slice(0, 120)); });
     }
-    function cmd(c) { try { ModAPI.server.commandManager.executeCommand(ModAPI.server.getRef(), str(c)); } catch (e) { console.error("[m3-presets] command failed: " + c, e); } }
-    function rule(W, k) { try { var gr = W.getGameRules(); if (!gr.hasRule(str(k))) return null; return js(gr.getString(str(k))); } catch (e) { return null; } }
+    function cmd(c) { try { (IS112 ? ModAPI.server.getCommandManager() : ModAPI.server.commandManager).executeCommand(ModAPI.server.getRef(), str(c)); } catch (e) { console.error("[m3-presets] command failed: " + c, e); } }
+    // 1.12: GameRules.hasRule is dead-code-eliminated by TeaVM; getString returns "" for an unknown rule
+    function rule(W, k) { try { var gr = W.getGameRules(); if (IS112) { var v = js(gr.getString(str(k))); return v === "" ? null : v; } if (!gr.hasRule(str(k))) return null; return js(gr.getString(str(k))); } catch (e) { return null; } }
     function setRule(W, k, v) { try { W.getGameRules().setOrCreateGameRule(str(k), str(String(v))); } catch (e) { console.error("[m3-presets] rule", k, e); } }
     var ISc = null;
     function stack(name, count, meta) {
       ISc = ISc || ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").constructors;
-      var it = ModAPI.items[name];
-      if (!it) { var b = ModAPI.blocks[name]; if (b) it = U.getItemFromBlock(b.getRef ? b.getRef() : b); }
+      var it = ModAPI.items[name] || (IS112 ? ModAPI.items[name.toUpperCase()] : null);
+      if (!it) { var b = ModAPI.blocks[name] || (IS112 ? ModAPI.blocks[name.toUpperCase()] : null); if (b) it = U.getItemFromBlock(b.getRef ? b.getRef() : b); }
       if (!it) return null;
       return ISc[5](it.getRef ? it.getRef() : it, count || 1, meta || 0);
     }
@@ -97,6 +107,17 @@
       { name: "The End", lo: 601, hi: 1e9, blocks: [["end_stone", 7], ["obsidian", 3], ["diamond_ore", 1], ["emerald_ore", 1], ["chest", 1]],
         loot: [["ender_pearl", 3], ["diamond", 3], ["emerald", 2], ["experience_bottle", 8]], mobs: ["Enderman"] }
     ];
+    var MOB112 = { Pig: "pig", Cow: "cow", Chicken: "chicken", Sheep: "sheep", Zombie: "zombie", Skeleton: "skeleton", Spider: "spider", Slime: "slime", Creeper: "creeper", Witch: "witch", PigZombie: "zombie_pigman", Blaze: "blaze", LavaSlime: "magma_cube", Enderman: "enderman" };
+    // 1.12: the server can not run commands as itself (MinecraftServer.canCommandSenderUseCommand is dead-code-eliminated) -> spawn directly
+    function summon112(W, name, x, y, z) {
+      try {
+        var EL = ModAPI.reflect.getClassById("net.minecraft.entity.EntityList"), RL = ModAPI.reflect.getClassById("net.minecraft.util.ResourceLocation").constructors.find(function (c) { return c.length === 1; });
+        var e = EL.staticMethods.createEntityByIDFromName.method(RL(str(name)), W.getRef());
+        if (!e) return;
+        e.$setLocationAndAngles(x, y, z, Math.random() * 360, 0);
+        W.getRef().$spawnEntityInWorld(e);
+      } catch (er) { console.error("[m3-presets] summon " + name, er); }
+    }
     function phaseOf(n) { for (var i = PHASES.length - 1; i >= 0; i--) if (n >= PHASES[i].lo) return i; return 0; }
     function pick(ph) {
       var tot = 0; ph.blocks.forEach(function (b) { tot += b[1]; });
@@ -113,8 +134,18 @@
       if (/achs_skyblock/.test(g)) c.type = "skyblock"; else if (/achs_oneblock/.test(g)) c.type = "oneblock";
       if (!c.type) return c;
       c.built = rule(W, "achsPresetBuilt") === "1";
+      // 1.12: presets.js may have written a complete prebuilt world (island / command-block OneBlock machine) without our game rule.
+      // If the spawn already has blocks under it, treat it as built and leave OneBlock to the world's own command blocks.
+      if (IS112 && !c.built) {
+        try {
+          var sp0 = W.getSpawnPoint(), sx = sp0.getX(), sz = sp0.getZ(), solid = false;
+          for (var yy = 55; yy <= 70 && !solid; yy++) for (var dx = -3; dx <= 3 && !solid; dx++) for (var dz = -3; dz <= 3 && !solid; dz++) if (idAt(W, sx + dx, yy, sz + dz) !== 0) solid = true;
+          if (solid) { c.built = true; c.prebuilt = true; setRule(W, "achsPresetBuilt", "1"); if (c.type === "oneblock" && rule(W, "achsOneBlockPos") == null) c.type = "oneblock-cmd"; console.log("[m3-presets] prebuilt world detected"); }
+        } catch (e) { }
+      }
       if (c.type === "oneblock") {
         var p = (rule(W, "achsOneBlockPos") || "").split(",").map(Number);
+        if (p.length !== 3 && IS112) p = [];
         if (p.length === 3 && p.every(function (v) { return isFinite(v); })) c.pos = p;
         c.count = parseInt(rule(W, "achsOneBlockCount") || "0", 10) || 0;
       }
@@ -186,7 +217,7 @@
         if (Math.floor(p.posX) === P[0] && Math.floor(p.posZ) === P[2] && p.posY >= P[1] - 1 && p.posY < P[1] + 1) { try { p.setPositionAndUpdate(p.posX, P[1] + 1.01, p.posZ); } catch (e) { } }
         if (ctx.count === ph.lo && k > 0) say(p, "\u00a76\u00a7lPhase " + (k + 1) + ": " + ph.name + "\u00a7r \u00a77(" + ctx.count + " blocks)");
       });
-      if (ctx.count % 10 === 0 && ph.mobs.length) cmd("summon " + ph.mobs[Math.floor(Math.random() * ph.mobs.length)] + " " + (P[0] + 0.5) + " " + (P[1] + 1) + " " + (P[2] + 0.5));
+      if (ctx.count % 10 === 0 && ph.mobs.length) { var mob = ph.mobs[Math.floor(Math.random() * ph.mobs.length)]; if (IS112) summon112(W, MOB112[mob] || mob.toLowerCase(), P[0] + 0.5, P[1] + 1, P[2] + 0.5); else cmd("summon " + mob + " " + (P[0] + 0.5) + " " + (P[1] + 1) + " " + (P[2] + 0.5)); }
     }
     ModAPI.addEventListener("tick", function () {
       tickN++;

@@ -26,6 +26,8 @@
   var UI_BASE = (SCRIPT_SRC ? SCRIPT_SRC.replace(/[?#].*$/, "").replace(/[^\/]*$/, "") : BASE) + "ui/";
   var MANIFEST_URL = (window.__achModsInfo && window.__achModsInfo.manifestUrl) || new URL("mods/mods.json", BASE).href;
   var VER = (/\/(1\.8\.8|1\.12\.2|1\.5\.2)(-fixed)?(\/|$)/.exec(location.pathname) || [0, /12/.test(document.title) ? "1.12.2" : "1.8.8"])[1];
+  /* clients with real gameplay mods (EaglerForge): 1.8.8 and our 1.12.2-fixed build */
+  var MODDABLE = VER === "1.8.8" || /\/1\.12\.2-fixed\//.test(location.pathname);
   var OPENBTN = VER === "1.12.2" ? "Open Resource Pack Folder" : "Open resource pack";
   var LS = "achMods.v3", LS_OLD = "achMods.v2", SS_PENDING = "achMods.pending", SS_DRAFT = "achMods.createDraft", SS_GUARD = "achMods.guard";
   var MAX_MB = 60;
@@ -1156,7 +1158,7 @@
   }
   function nativeBridge() {
     if (window.__achsNative === true) return true;
-    return /\/1\.8\.8\//.test(location.pathname) && !!window.ModAPI;
+    return (/\/1\.8\.8\//.test(location.pathname) || /\/1\.12\.2-fixed\//.test(location.pathname)) && !!window.ModAPI;
   }
 
   /* ---------------------------------------------------------------- input isolation + keyboard */
@@ -1248,7 +1250,7 @@
   rootEl.addEventListener("dblclick", function (e) { var r = e.target.closest && e.target.closest(".row"); if (r && !e.target.closest("button") && r._act) r._act(); });
 
   /* ================================================================== the hub */
-  var tab = (VER === "1.8.8" ? "catalog" : "client"), open = false, requiredView = null, ctx = null, scope = "defaults", filt = { q: "", kind: "" };
+  var tab = (MODDABLE ? "catalog" : "client"), open = false, requiredView = null, ctx = null, scope = "defaults", filt = { q: "", kind: "" };
   var PK = { mode: "installed", dl: {}, busy: {} }, hubScr = null, lastView = "", scrolls = {}, rafR = 0;
   function openMenu(t) {
     if (t) tab = t;
@@ -1286,7 +1288,7 @@
     var defs = [];
     if (ctx && ctx.screen === "create") defs.push(["world", "New world", "World"]); else if (ctx && ctx.screen !== "main" && ctx.folder) defs.push(["world", "This world", "World"]);
     /* Gameplay mods (blocks, items, commands, rules) only exist for the modded 1.8.8 client. */
-    if (VER === "1.8.8") defs.push(["catalog", "Catalog", "Catalog"]);
+    if (MODDABLE) defs.push(["catalog", "Catalog", "Catalog"]);
     defs.push(["client", "Client", "Client"], ["packs", "Resource Packs", "Packs"], ["share", "Share", "Share"]);
     return defs;
   }
@@ -1490,7 +1492,7 @@
         var e = h("div", "empty");
         if (mode === "world") {
           e.appendChild(T("No mods in this world yet.", "c", "A0A0A0"));
-          if (VER === "1.8.8" && editable) e.appendChild(Btn("Open Catalog", function () { tab = "catalog"; scope = "world"; render(); }, { w: 120, fid: "gocat" }));
+          if (MODDABLE && editable) e.appendChild(Btn("Open Catalog", function () { tab = "catalog"; scope = "world"; render(); }, { w: 120, fid: "gocat" }));
         } else {
           e.appendChild(T(ql ? trimW("No mods match \"" + filt.q.trim() + "\"", L.colW - 8) : "No mods of this type.", "c", "A0A0A0"));
           e.appendChild(Btn("Clear filters", function () { filt = { q: "", kind: "" }; render(); }, { w: 120, fid: "clr" }));
@@ -1884,7 +1886,7 @@
       ctx = { screen: sn, folder: folder == null ? null : String(folder), display: display == null ? (folder == null ? null : String(folder)) : String(display) };
       if (sn === "create" && !getDraft()) ssSet(SS_DRAFT, resolveIds(state.defaults));
       scope = sn === "main" ? "defaults" : "world";
-      tab = VER !== "1.8.8" ? "client" : (sn === "main" ? "catalog" : (sn === "create" || folder != null ? "world" : "catalog"));
+      tab = !MODDABLE ? "client" : (sn === "main" ? "catalog" : (sn === "create" || folder != null ? "world" : "catalog"));
       filt = { q: "", kind: "" }; selKey = null; PK.mode = "installed";
       if (hubScr) { closeMenu(); }
       openMenu();

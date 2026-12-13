@@ -15,10 +15,43 @@
   // ---- M2 common server runtime (runs ONLY inside the integrated-server worker; self-contained; idempotent) ----
 function M2Common() {
   var G = globalThis;
-  if (G.M2 && G.M2.ver >= 3) return;
+  if (G.M2 && G.M2.ver >= 4) return;
   var H = ModAPI.hooks.methods;
   var M2 = G.M2 = G.M2 || {};
-  M2.ver = 3;
+  M2.ver = 4;
+  // ---------- version layer (EaglercraftX 1.8.8 vs the moddable Eaglercraft 1.12.2 build) ----------
+  var V12 = M2.is12 = !!ModAPI.is_1_12;
+  M2.N = {
+    harvest: V12 ? "nmsm_PlayerInteractionManager_tryHarvestBlock" : "nmsm_ItemInWorldManager_tryHarvestBlock",
+    chat: V12 ? "net.minecraft.util.text.TextComponentString" : "net.minecraft.util.ChatComponentText",
+    blockPos: V12 ? "net.minecraft.util.math.BlockPos" : "net.minecraft.util.BlockPos",
+    entWorld: V12 ? "$world" : "$worldObj",
+    iimWorld: "$theWorld",
+    attr: function (n) { // movementSpeed / maxHealth -> MOVEMENT_SPEED / MAX_HEALTH on 1.12
+      var sv = ModAPI.reflect.getClassById("net.minecraft.entity.SharedMonsterAttributes").staticVariables;
+      return V12 ? sv[n.replace(/([A-Z])/g, "_$1").toUpperCase()] : sv[n];
+    }
+  };
+  M2.setFlySpeed = function (cap, v) { if (V12) cap.flySpeed = v; else cap.setFlySpeed(v); }; // setFlySpeed is stripped from the 1.12 build
+  M2.invSlots = V12 ? 41 : 40; // 36 main + 4 armor (+ 1 off-hand on 1.12)
+  var EMPTY_ = null;
+  M2.EMPTY = function () { // what an empty inventory slot holds: null on 1.8, ItemStack.EMPTY on 1.12
+    if (!V12) return null;
+    if (!EMPTY_) EMPTY_ = ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").staticVariables.field_190927_a;
+    return EMPTY_;
+  };
+  M2.empty = function (st) { // true for null / ItemStack.EMPTY / 0-sized stacks
+    if (!st) return true;
+    var r = st.getRef ? st.getRef() : st;
+    if (!r) return true;
+    if (V12) { if (r === M2.EMPTY() || r.$stackSize <= 0 || r.$field_190928_g) return true; }
+    return false;
+  };
+  M2.heldItem = function (p) { var st = null; try { st = p.inventory.getCurrentItem(); } catch (e) { } return M2.empty(st) ? null : st; };
+  M2.biomeName = function (W, pos) {
+    if (V12) { var b = W.getBiome(pos); return M2.js(b.getBiomeName()); }
+    return M2.js(W.getBiomeGenForCoords(pos).biomeName);
+  };
   M2.prefix = "\u00a7b[Arcade] \u00a7r";
   M2.onOther = M2.onOther || {}; // id -> fn(name, args, ev) called for commands that are not ours (vanilla /tp etc.)
   M2.cmds = M2.cmds || {};       // name -> {fn, player:bool, cheats:bool, owner}
@@ -32,7 +65,7 @@ function M2Common() {
   M2.js = function (s) { return ModAPI.util.ustr(s && s.getRef ? s.getRef() : s); };
   var CCT = null;
   M2.text = function (msg) {
-    CCT = CCT || ModAPI.reflect.getClassById("net.minecraft.util.ChatComponentText").constructors[0];
+    CCT = CCT || ModAPI.reflect.getClassById(M2.N.chat).constructors[0];
     return CCT(ModAPI.util.str(String(msg)));
   };
   M2.say = function (target, msg) { try { target.addChatMessage(M2.text(msg)); } catch (e) { console.error("[M2] say", e); } };
@@ -44,12 +77,12 @@ function M2Common() {
   M2.players = function () {
     var out = [];
     try {
-      var l = ModAPI.server.serverConfigManager.playerEntityList;
+      var l = (V12 ? ModAPI.server.playerList : ModAPI.server.serverConfigManager).playerEntityList;
       for (var i = 0, n = l.size(); i < n; i++) out.push(l.get(i));
     } catch (e) { }
     return out;
   };
-  M2.worldOf = function (p) { return p.getServerForPlayer(); };
+  M2.worldOf = function (p) { return V12 ? p.getServerWorld() : p.getServerForPlayer(); };
   M2.worldKey = function () {
     try {
       var S = ModAPI.server, k = Object.keys(S).find(function (x) { return /worldName/.test(x); });
@@ -64,7 +97,7 @@ function M2Common() {
   M2.prop = function (obj, name) { return ModAPI.util.getNearestProperty(obj, name); };
 
   // ---------- blocks ----------
-  var BPc = ModAPI.reflect.getClassById("net.minecraft.util.BlockPos").constructors.find(function (x) { return x.length === 3; });
+  var BPc = ModAPI.reflect.getClassById(M2.N.blockPos).constructors.find(function (x) { return x.length === 3; });
   M2.bp = function (x, y, z) { return BPc(x | 0, y | 0, z | 0); };
   M2.getState = function (W, x, y, z) { return W.getBlockState(M2.bp(x, y, z)); };
   M2.bid = function (st) { return ModAPI.util.getIdFromBlock(st.getBlock().getRef()); };
@@ -100,7 +133,7 @@ function M2Common() {
   // ---------- items ----------
   var ISc = null;
   M2.stack = function (itemName, count, meta) {
-    ISc = ISc || ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").constructors;
+    ISc = ISc || ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").constructors; // index 5 = (Item, count, meta) on both versions
     var it = ModAPI.items[itemName];
     if (!it) { var b = ModAPI.blocks[itemName]; if (b) it = ModAPI.util.getItemFromBlock(b.getRef ? b.getRef() : b); }
     if (!it) return null;
@@ -110,7 +143,7 @@ function M2Common() {
   M2.give = function (p, stackRef) {
     var wst = ModAPI.util.wrap(stackRef);
     p.inventory.addItemStackToInventory(stackRef);
-    if (wst.stackSize > 0) { try { p.entityDropItem(stackRef, 0.5); } catch (e) { } }
+    if (wst.stackSize > 0 && !M2.empty(wst)) { try { p.entityDropItem(stackRef, 0.5); } catch (e) { } }
   };
 
   // ---------- commands ----------
@@ -269,7 +302,7 @@ function M2Common() {
           M2.breaking = true;
           try {
             if (e.destroy) H.nmw_World_destroyBlock(j.W.getRef(), M2.bp(e.x, e.y, e.z), 1);
-            else { H.nmsm_ItemInWorldManager_tryHarvestBlock(j.iim, M2.bp(e.x, e.y, e.z)); }
+            else { H[M2.N.harvest](j.iim, M2.bp(e.x, e.y, e.z)); }
             j.broken = (j.broken || 0) + 1;
           } finally { M2.breaking = false; }
         } catch (err) { M2.breaking = false; console.error("[M2] break job", err); stop = true; break; }
@@ -362,7 +395,7 @@ function M2Common() {
       kit.items.forEach(function (it) {
         var st = M2.stack(it[0], it[1], it[2] || 0);
         if (!st) { missing.push(it[0]); return; }
-        if (it[3] !== undefined && !p.inventory.getStackInSlot(it[3])) p.inventory.setInventorySlotContents(it[3], st);
+        if (it[3] !== undefined && M2.empty(p.inventory.getStackInSlot(it[3]))) p.inventory.setInventorySlotContents(it[3], st);
         else M2.give(p, st);
         given++;
       });

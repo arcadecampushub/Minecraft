@@ -17,7 +17,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -34,14 +35,15 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "commands-pack",
    "name": "Chat Commands",
    "description": "/modhelp /sethome /home /delhome /heal /feed /fly /speed <n> /day /night /clear-weather /tpx x y z /gm <0-3>. Needs cheats/op like vanilla commands.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/commands-pack.js",
    "needs": [],
@@ -49,14 +51,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "gamerules-pack",
    "name": "Extra Game Rules",
    "description": "Adds /gamerule doFallDamage, doHunger, mobHealthMultiplier, pvp, instantMine. Stored in the world's level.dat.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "rules",
    "file": "mods/gamerules-pack.js",
    "needs": [],
@@ -64,14 +67,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "qol-pack",
    "name": "Quality of Life",
    "description": "Coordinates HUD (/hud), death point message (/deathpoint), auto-sprint (/autosprint).",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/qol-pack.js",
    "needs": [],
@@ -79,7 +83,8 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -94,7 +99,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -112,7 +118,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -127,7 +134,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -142,7 +150,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -157,7 +166,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -172,7 +182,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -187,7 +198,8 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -202,7 +214,8 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -217,14 +230,15 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-veinminer",
    "name": "Vein Miner",
    "description": "Sneak + pickaxe on an ore mines the whole connected vein (cap 64, max 256), normal drops and tool wear. /veinminer [on|off|toggle|cap n].",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-veinminer.js",
    "needs": [],
@@ -232,14 +246,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-timber",
    "name": "Timber",
    "description": "Axe on a tree log fells the whole tree (cap 64); optional leaf removal and sapling replant. /timber.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-timber.js",
    "needs": [],
@@ -247,14 +262,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-autosmelt",
    "name": "Auto-Smelt",
    "description": "/autosmelt: mined iron/gold ore, sand and logs drop ingots, glass and charcoal.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-autosmelt.js",
    "needs": [],
@@ -262,14 +278,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-magnet",
    "name": "Item Magnet",
    "description": "/magnet [on|off|radius n]: dropped items and XP orbs fly to you.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-magnet.js",
    "needs": [],
@@ -277,14 +294,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-deathchest",
    "name": "Death Chest",
    "description": "On death your items go into a chest (double if needed) at the death point, with coordinates in chat. /deathchest [mode chest|keep|off].",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-deathchest.js",
    "needs": [],
@@ -292,14 +310,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-warps",
    "name": "Warps & Back",
    "description": "/warp set|list|del|<name>, /back, /spawn, /setspawn. Saved per world.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/m2-warps.js",
    "needs": [],
@@ -307,14 +326,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-kits",
    "name": "Kits",
    "description": "/kit list|starter|miner|builder|farmer|pvp with real-time cooldowns saved per world.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/m2-kits.js",
    "needs": [],
@@ -322,14 +342,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-worldtools",
    "name": "WorldEdit-lite",
    "description": "/pos1 /pos2 /set /replace /sphere /copy /paste /undo /clearitems /mobclear (50k block cap, batched).",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/m2-worldtools.js",
    "needs": [],
@@ -337,14 +358,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-chatplus",
    "name": "Chat Plus",
    "description": "&-colour codes, /nick, /note(s), /rules, /seed, /coords, /ping, /timestamps, /clear chat.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/m2-chatplus.js",
    "needs": [],
@@ -352,14 +374,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-qol2",
    "name": "HUD+",
    "description": "Armor + held-tool durability, compass heading, biome, light level, clock. /hud <element> toggles.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-qol2.js",
    "needs": [],
@@ -367,14 +390,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-fly",
    "name": "Flight+",
    "description": "/flight, /flyspeed, /jetpack (2x speed, burns hunger), /nofall; also /fly and /speed if Chat Commands is absent.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-fly.js",
    "needs": [],
@@ -382,14 +406,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-teleport",
    "name": "Teleports",
    "description": "/top, /jump (look-at block), /bed (/tphere), /compass-target with HUD line.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/m2-teleport.js",
    "needs": [],
@@ -397,14 +422,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-minigames",
    "name": "Minigames",
    "description": "/parkour start, /spleef-arena, /arena build: generated courses/arenas, removable.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "commands",
    "file": "mods/m2-minigames.js",
    "needs": [],
@@ -412,14 +438,15 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
    "id": "m2-stats",
    "name": "Stats",
    "description": "/stats and /stats top: blocks broken, mobs killed, deaths, distance, playtime per world.",
-   "version": "1.0.0",
+   "version": "1.1.0",
    "kind": "qol",
    "file": "mods/m2-stats.js",
    "needs": [],
@@ -427,7 +454,8 @@
    "affectsWorld": false,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
    ]
   },
   {
@@ -442,7 +470,72 @@
    "affectsWorld": true,
    "author": "Arcade Campus",
    "versions": [
-    "1.8.8"
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m4-elevators",
+   "name": "Elevators",
+   "description": "Stand on a Block of Iron and jump to teleport to the next one straight above, sneak to go to the next one below (32 blocks range). /elevator block <name> picks another block (gold_block, wool:14...). Vanilla blocks only.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m4-elevators.js",
+   "needs": [],
+   "icon": "E",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m4-xpbottler",
+   "name": "XP Bottler",
+   "description": "/xpbottle [n|all|info]: store your XP in Bottles o' Enchanting (10 XP + one empty Glass Bottle each).",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m4-xpbottler.js",
+   "needs": [],
+   "icon": "X",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m4-mobheads",
+   "name": "Mob Heads",
+   "description": "Zombies, skeletons, creepers (and players in PvP, the dragon on 1.12) killed by a player can drop their head. /mobheads chance <0-100> (default 10%).",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m4-mobheads.js",
+   "needs": [],
+   "icon": "H",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m4-pockets",
+   "name": "Pockets",
+   "description": "/enderchest (/ec) opens your Ender Chest anywhere (cheats), /trash opens a trash can that destroys what you leave in it.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m4-pockets.js",
+   "needs": [],
+   "icon": "P",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
    ]
   }
  ]

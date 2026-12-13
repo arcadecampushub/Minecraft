@@ -20,10 +20,43 @@
   // ---- M2 common server runtime (runs ONLY inside the integrated-server worker; self-contained; idempotent) ----
 function M2Common() {
   var G = globalThis;
-  if (G.M2 && G.M2.ver >= 3) return;
+  if (G.M2 && G.M2.ver >= 4) return;
   var H = ModAPI.hooks.methods;
   var M2 = G.M2 = G.M2 || {};
-  M2.ver = 3;
+  M2.ver = 4;
+  // ---------- version layer (EaglercraftX 1.8.8 vs the moddable Eaglercraft 1.12.2 build) ----------
+  var V12 = M2.is12 = !!ModAPI.is_1_12;
+  M2.N = {
+    harvest: V12 ? "nmsm_PlayerInteractionManager_tryHarvestBlock" : "nmsm_ItemInWorldManager_tryHarvestBlock",
+    chat: V12 ? "net.minecraft.util.text.TextComponentString" : "net.minecraft.util.ChatComponentText",
+    blockPos: V12 ? "net.minecraft.util.math.BlockPos" : "net.minecraft.util.BlockPos",
+    entWorld: V12 ? "$world" : "$worldObj",
+    iimWorld: "$theWorld",
+    attr: function (n) { // movementSpeed / maxHealth -> MOVEMENT_SPEED / MAX_HEALTH on 1.12
+      var sv = ModAPI.reflect.getClassById("net.minecraft.entity.SharedMonsterAttributes").staticVariables;
+      return V12 ? sv[n.replace(/([A-Z])/g, "_$1").toUpperCase()] : sv[n];
+    }
+  };
+  M2.setFlySpeed = function (cap, v) { if (V12) cap.flySpeed = v; else cap.setFlySpeed(v); }; // setFlySpeed is stripped from the 1.12 build
+  M2.invSlots = V12 ? 41 : 40; // 36 main + 4 armor (+ 1 off-hand on 1.12)
+  var EMPTY_ = null;
+  M2.EMPTY = function () { // what an empty inventory slot holds: null on 1.8, ItemStack.EMPTY on 1.12
+    if (!V12) return null;
+    if (!EMPTY_) EMPTY_ = ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").staticVariables.field_190927_a;
+    return EMPTY_;
+  };
+  M2.empty = function (st) { // true for null / ItemStack.EMPTY / 0-sized stacks
+    if (!st) return true;
+    var r = st.getRef ? st.getRef() : st;
+    if (!r) return true;
+    if (V12) { if (r === M2.EMPTY() || r.$stackSize <= 0 || r.$field_190928_g) return true; }
+    return false;
+  };
+  M2.heldItem = function (p) { var st = null; try { st = p.inventory.getCurrentItem(); } catch (e) { } return M2.empty(st) ? null : st; };
+  M2.biomeName = function (W, pos) {
+    if (V12) { var b = W.getBiome(pos); return M2.js(b.getBiomeName()); }
+    return M2.js(W.getBiomeGenForCoords(pos).biomeName);
+  };
   M2.prefix = "\u00a7b[Arcade] \u00a7r";
   M2.onOther = M2.onOther || {}; // id -> fn(name, args, ev) called for commands that are not ours (vanilla /tp etc.)
   M2.cmds = M2.cmds || {};       // name -> {fn, player:bool, cheats:bool, owner}
@@ -37,7 +70,7 @@ function M2Common() {
   M2.js = function (s) { return ModAPI.util.ustr(s && s.getRef ? s.getRef() : s); };
   var CCT = null;
   M2.text = function (msg) {
-    CCT = CCT || ModAPI.reflect.getClassById("net.minecraft.util.ChatComponentText").constructors[0];
+    CCT = CCT || ModAPI.reflect.getClassById(M2.N.chat).constructors[0];
     return CCT(ModAPI.util.str(String(msg)));
   };
   M2.say = function (target, msg) { try { target.addChatMessage(M2.text(msg)); } catch (e) { console.error("[M2] say", e); } };
@@ -49,12 +82,12 @@ function M2Common() {
   M2.players = function () {
     var out = [];
     try {
-      var l = ModAPI.server.serverConfigManager.playerEntityList;
+      var l = (V12 ? ModAPI.server.playerList : ModAPI.server.serverConfigManager).playerEntityList;
       for (var i = 0, n = l.size(); i < n; i++) out.push(l.get(i));
     } catch (e) { }
     return out;
   };
-  M2.worldOf = function (p) { return p.getServerForPlayer(); };
+  M2.worldOf = function (p) { return V12 ? p.getServerWorld() : p.getServerForPlayer(); };
   M2.worldKey = function () {
     try {
       var S = ModAPI.server, k = Object.keys(S).find(function (x) { return /worldName/.test(x); });
@@ -69,7 +102,7 @@ function M2Common() {
   M2.prop = function (obj, name) { return ModAPI.util.getNearestProperty(obj, name); };
 
   // ---------- blocks ----------
-  var BPc = ModAPI.reflect.getClassById("net.minecraft.util.BlockPos").constructors.find(function (x) { return x.length === 3; });
+  var BPc = ModAPI.reflect.getClassById(M2.N.blockPos).constructors.find(function (x) { return x.length === 3; });
   M2.bp = function (x, y, z) { return BPc(x | 0, y | 0, z | 0); };
   M2.getState = function (W, x, y, z) { return W.getBlockState(M2.bp(x, y, z)); };
   M2.bid = function (st) { return ModAPI.util.getIdFromBlock(st.getBlock().getRef()); };
@@ -105,7 +138,7 @@ function M2Common() {
   // ---------- items ----------
   var ISc = null;
   M2.stack = function (itemName, count, meta) {
-    ISc = ISc || ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").constructors;
+    ISc = ISc || ModAPI.reflect.getClassById("net.minecraft.item.ItemStack").constructors; // index 5 = (Item, count, meta) on both versions
     var it = ModAPI.items[itemName];
     if (!it) { var b = ModAPI.blocks[itemName]; if (b) it = ModAPI.util.getItemFromBlock(b.getRef ? b.getRef() : b); }
     if (!it) return null;
@@ -115,7 +148,7 @@ function M2Common() {
   M2.give = function (p, stackRef) {
     var wst = ModAPI.util.wrap(stackRef);
     p.inventory.addItemStackToInventory(stackRef);
-    if (wst.stackSize > 0) { try { p.entityDropItem(stackRef, 0.5); } catch (e) { } }
+    if (wst.stackSize > 0 && !M2.empty(wst)) { try { p.entityDropItem(stackRef, 0.5); } catch (e) { } }
   };
 
   // ---------- commands ----------
@@ -274,7 +307,7 @@ function M2Common() {
           M2.breaking = true;
           try {
             if (e.destroy) H.nmw_World_destroyBlock(j.W.getRef(), M2.bp(e.x, e.y, e.z), 1);
-            else { H.nmsm_ItemInWorldManager_tryHarvestBlock(j.iim, M2.bp(e.x, e.y, e.z)); }
+            else { H[M2.N.harvest](j.iim, M2.bp(e.x, e.y, e.z)); }
             j.broken = (j.broken || 0) + 1;
           } finally { M2.breaking = false; }
         } catch (err) { M2.breaking = false; console.error("[M2] break job", err); stop = true; break; }
@@ -376,12 +409,12 @@ function M2Common() {
       var r = reg(sender, p); if (!r) return; var b = block(sender, a[0]); if (!b || busy(sender)) return;
       var list = [];
       for (var y = r.y0; y <= r.y1; y++) for (var x = r.x0; x <= r.x1; x++) for (var z = r.z0; z <= r.z1; z++) list.push({ x: x, y: y, z: z, id: b.id, meta: b.meta });
-      run(sender, p, p.getServerForPlayer(), list, "/set");
+      run(sender, p, M2.worldOf(p), list, "/set");
     });
     M2.cmd(ID, "replace", O, function (sender, a, p) {
       if (a.length < 2) return M2.reply(sender, "Usage: /replace <from> <to>   e.g. /replace dirt grass", true);
       var r = reg(sender, p); if (!r) return; var f = block(sender, a[0]); if (!f) return; var t = block(sender, a[1]); if (!t || busy(sender)) return;
-      var W = p.getServerForPlayer(), list = [];
+      var W = M2.worldOf(p), list = [];
       for (var y = r.y0; y <= r.y1; y++) for (var x = r.x0; x <= r.x1; x++) for (var z = r.z0; z <= r.z1; z++) list.push({ x: x, y: y, z: z, id: t.id, meta: t.meta });
       var anyMeta = a[0].indexOf(":") < 0 && a[0].indexOf("#") < 0;
       run(sender, p, W, list, "/replace", { filter: function (e) { var st = M2.getState(W, e.x, e.y, e.z); return M2.bid(st) === f.id && (anyMeta || M2.meta(st) === f.meta); } });
@@ -395,7 +428,7 @@ function M2Common() {
         var d = x * x + y * y + z * z;
         if (d <= rad * rad + 0.5 && (!hollow || d > (rad - 1) * (rad - 1)) && c[1] + y >= 1 && c[1] + y <= 255) list.push({ x: c[0] + x, y: c[1] + y, z: c[2] + z, id: b.id, meta: b.meta });
       }
-      run(sender, p, p.getServerForPlayer(), list, "/sphere");
+      run(sender, p, M2.worldOf(p), list, "/sphere");
     });
     M2.cmd(ID, "undo", O, function (sender, a, p) {
       var u = lastUndo[name(p)];
@@ -409,7 +442,7 @@ function M2Common() {
     // copy: read the region in per-tick slices into clip[name] = {dx,dy,dz sizes, cells:[{x,y,z,st}]} relative to the player's feet
     M2.cmd(ID, "copy", O, function (sender, a, p) {
       var r = reg(sender, p); if (!r) return;
-      var c = feet(p), W = p.getServerForPlayer(), cells = [], total = r.n, idx = 0, uname = name(p), sx = r.x1 - r.x0 + 1, sy = r.y1 - r.y0 + 1, sz = r.z1 - r.z0 + 1;
+      var c = feet(p), W = M2.worldOf(p), cells = [], total = r.n, idx = 0, uname = name(p), sx = r.x1 - r.x0 + 1, sy = r.y1 - r.y0 + 1, sz = r.z1 - r.z0 + 1;
       var id = "worldtools:copy:" + uname;
       M2.reply(sender, "/copy: reading " + total + " blocks...");
       M2.tick(id, function () {
@@ -429,17 +462,17 @@ function M2Common() {
       if (!cells) return M2.reply(sender, "Clipboard is empty. Use /copy first.", true);
       if (busy(sender)) return;
       var c = feet(p), list = cells.map(function (q) { return { x: c[0] + q.dx, y: c[1] + q.dy, z: c[2] + q.dz, st: q.st }; }).filter(function (e) { return e.y >= 1 && e.y <= 255; });
-      run(sender, p, p.getServerForPlayer(), list, "/paste");
+      run(sender, p, M2.worldOf(p), list, "/paste");
     });
     // entity cleanup
     M2.cmd(ID, "clearitems", O, function (sender, a, p) {
-      var W = p.getServerForPlayer(), l = W.loadedEntityList, EI = ModAPI.reflect.getClassById("net.minecraft.entity.item.EntityItem"), kill = [];
+      var W = M2.worldOf(p), l = W.loadedEntityList, EI = ModAPI.reflect.getClassById("net.minecraft.entity.item.EntityItem"), kill = [];
       for (var i = 0, n = Math.min(l.size(), 5000); i < n; i++) { var e = l.get(i); if (EI.instanceOf(e.getRef())) kill.push(e); }
       kill.forEach(function (e) { e.setDead(); });
       M2.reply(sender, "Removed " + kill.length + " dropped item entities.");
     });
     M2.cmd(ID, "mobclear", O, function (sender, a, p) {
-      var W = p.getServerForPlayer(), l = W.loadedEntityList, all = (a[0] || "").toLowerCase() === "all";
+      var W = M2.worldOf(p), l = W.loadedEntityList, all = (a[0] || "").toLowerCase() === "all";
       var C = function (n) { return ModAPI.reflect.getClassById(n); };
       var MOB = C("net.minecraft.entity.monster.EntityMob"), SLM = C("net.minecraft.entity.monster.EntitySlime"), GHA = C("net.minecraft.entity.monster.EntityGhast"), LIV = C("net.minecraft.entity.EntityLiving"), TAM = C("net.minecraft.entity.passive.EntityTameable"), PL = C("net.minecraft.entity.player.EntityPlayer"), kill = [];
       for (var i = 0, n = Math.min(l.size(), 5000); i < n; i++) {
