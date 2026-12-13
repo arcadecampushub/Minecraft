@@ -28,7 +28,7 @@
   var VER = (/\/(1\.8\.8|1\.12\.2|1\.5\.2)(-fixed)?(\/|$)/.exec(location.pathname) || [0, /12/.test(document.title) ? "1.12.2" : "1.8.8"])[1];
   /* clients with real gameplay mods (EaglerForge): 1.8.8 and our 1.12.2-fixed build */
   var MODDABLE = VER === "1.8.8" || /\/1\.12\.2-fixed\//.test(location.pathname);
-  var OPENBTN = VER === "1.12.2" ? "Open Resource Pack Folder" : "Open resource pack";
+  var OPENBTN = VER === "1.12.2" ? "Open Resource Pack Folder" : VER === "1.5.2" ? "Open texture pack folder" : "Open resource pack";
   var LS = "achMods.v3", LS_OLD = "achMods.v2", SS_PENDING = "achMods.pending", SS_DRAFT = "achMods.createDraft", SS_GUARD = "achMods.guard";
   var MAX_MB = 60;
   var ID_RE = /^[A-Za-z0-9_.\-]{1,48}$/;
@@ -310,7 +310,7 @@
   function shareWorldIds() { return ctx && ctx.folder && ctx.screen !== "create" ? worldMods(ctx.folder) : (ctx && ctx.screen === "create" ? (getDraft() || state.defaults) : state.defaults); }
   function currentSet() {
     return { v: 2, ver: VER, w: resolveIds(shareWorldIds()), m: clientDefs().filter(function (m) { return cOn(m.id); }).map(function (m) { return m.id; }),
-      o: store.opt, p: store.packs.map(function (p) { return { id: p.id, t: p.title }; }) };
+      o: store.opt, p: packsHere().map(function (p) { return { id: p.id, t: String(p.title || p.id).slice(0, 30) }; }) };
   }
   function makeCode() { return b64e(JSON.stringify(currentSet())); }
   function parseCode(code) {
@@ -397,6 +397,20 @@
   };
 
   function hasPacks() { return !!(window.achPacks && typeof window.achPacks.list === "function"); }
+  /* Packs are remembered per game version: rec.gv = Minecraft versions the pack supports (from Modrinth).
+     Only packs that support THIS client's version are listed, shared or re-installed here. */
+  function packFits(p) { return !p || !Array.isArray(p.gv) ? true : p.gv.indexOf(VER) >= 0; }
+  function packsHere() { return store.packs.filter(packFits); }
+  var gvBusy = false;
+  function checkPackVersions() {
+    if (gvBusy) return; var need = store.packs.filter(function (p) { return p && p.id && !Array.isArray(p.gv); });
+    if (!need.length) return; gvBusy = true;
+    fetch(API + "/projects?ids=" + encodeURIComponent(JSON.stringify(need.map(function (p) { return p.id; }))))
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (arr) { (arr || []).forEach(function (pr) { store.packs.forEach(function (p) { if (p.id === pr.id && Array.isArray(pr.game_versions)) p.gv = pr.game_versions; }); }); save(); if (open) render(); })
+      .catch(function () {}).then(function () { gvBusy = false; });
+  }
+  setTimeout(checkPackVersions, 1500);
   function installPack(proj, cb) {
     var id = proj.project_id || proj.id;
     var u = API + "/project/" + encodeURIComponent(id) + "/version?game_versions=" + encodeURIComponent(JSON.stringify([VER]));
@@ -411,6 +425,8 @@
         var rec = store.packs.filter(function (x) { return x.id === id; })[0];
         if (!rec) { rec = { id: id, title: proj.title, slug: proj.slug || "", icon: proj.icon_url || proj.icon || "" }; store.packs.push(rec); }
         rec.file = fname;
+        if (Array.isArray(proj.versions)) rec.gv = proj.versions.slice(); else if (!Array.isArray(rec.gv)) rec.gv = [VER]; else if (rec.gv.indexOf(VER) < 0) rec.gv.push(VER);
+        setTimeout(checkPackVersions, 500);
         if (hasPacks() && typeof window.achPacks.add === "function") {
           return Promise.resolve(window.achPacks.add(b, fname)).then(function () {
             save(); toast(proj.title + " was added to the game. Enable it in the pack list.");
@@ -983,7 +999,7 @@
     t.setAttribute("role", "status"); t.style.pointerEvents = "auto";
     t.addEventListener("click", function (e) { e.stopPropagation(); t.remove(); }); // tap to dismiss
     toastBox.appendChild(t);
-    while (toastBox.children.length > 3) toastBox.firstChild.remove();
+    while (toastBox.children.length > (err ? 1 : 2)) toastBox.firstChild.remove();
     setTimeout(function () { t.remove(); }, err ? 8000 : 6000);
     placeToasts();
   }
@@ -1648,7 +1664,7 @@
       var l = []; try { l = window.achPacks.list() || []; } catch (e) {}
       if (l && typeof l.then === "function") { l.then(function (arr) { PK.cache = arr; if (open) schedule(); }); l = PK.cache || []; } else PK.cache = l;
       l.forEach(function (p) { out.push({ key: "p:" + (p.id || p.name), name: String(p.name), title: nameOf(p), enabled: !!p.enabled, applied: p.applied !== false, order: p.order || 0, icon: p.icon || "", desc: p.description || "", size: p.size || 0, compatible: p.compatible !== false, live: true }); });
-    } else store.packs.forEach(function (p) {
+    } else packsHere().forEach(function (p) {
       var queued = queue.some(function (f) { return f.name === p.file; });
       out.push({ key: "p:" + p.id, name: p.file || p.title, title: p.title, enabled: null, order: 0, icon: p.icon || "", desc: "", size: 0, live: false, queued: queued, sid: p.id });
     });
@@ -1788,17 +1804,38 @@
   }
 
   /* ---- share */
-  function copy(text, okMsg) {
-    var fin = function (ok) { toast(ok ? okMsg : "Couldn't copy. Select the text and copy it by hand.", !ok); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { fin(true); }, function () { fin(false); }); else fin(false);
+  /* Clipboard API first; inside the arcade's frame it can be blocked, so fall back to a hidden textarea +
+     execCommand("copy") (allowed during a click), and finally select the code on screen for Ctrl+C. */
+  function copyLegacy(text) {
+    var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; (document.body || document.documentElement).appendChild(ta);
+    var ok = false; try { ta.focus(); ta.select(); ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
+  }
+  function copy(text, okMsg, selEl) {
+    var done = false;
+    var fin = function (ok) {
+      if (done) return; done = true;
+      if (!ok && selEl) { try { var r = document.createRange(); r.selectNodeContents(selEl); var sel = (selEl.getRootNode && selEl.getRootNode().getSelection) ? selEl.getRootNode().getSelection() : window.getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e) {} }
+      toast(ok ? okMsg : "Your browser blocked copying. The code is selected: press Ctrl+C (Cmd+C on Mac).", !ok);
+    };
+    if (copyLegacy(text)) { fin(true); return; }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(function () { fin(true); }, function () { fin(false); }); return; } } catch (e) {}
+    fin(false);
   }
   function viewShare(s) {
+    try { viewShareInner(s); } catch (e) {
+      try { console.error("[mods] share view failed", e); } catch (x) {}
+      s.bd.textContent = ""; s.bd.appendChild(Para("Share couldn\u2019t be shown (" + String(e && e.message || e).slice(0, 80) + "). Your mods are unaffected.", "FF5555"));
+      toolbar(s.ft, [doneSpec()]);
+    }
+  }
+  function viewShareInner(s) {
     var L = List({ w: Wg, colW: Math.min(Wg - 20, 320), label: "Share" }); s.bd.appendChild(L.el);
     var c = L.col, cwid = L.colW, code = makeCode();
     c.appendChild(Para("This code holds the mods of " + (ctx && ctx.screen && ctx.screen !== "main" ? "this world" : "your defaults") + " (" + resolveIds(shareWorldIds()).length + " world mod(s)), your client mods and resource packs. Friends who open the link are asked to add the same mods before they play.", "A0A0A0"));
-    var bx = h("div", "box p"); var ct = T(code, "wrap sel", "55FFFF"); ct.style.wordBreak = "break-all"; bx.appendChild(ct); c.appendChild(bx);
+    var bx = h("div", "box p"); var ct = T(code, "wrap sel", "55FFFF"); ct.style.wordBreak = "break-all"; bx.style.maxHeight = em(60); bx.style.overflowY = "auto"; bx.appendChild(ct); c.appendChild(bx);
     ct.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
-    var r1 = h("div", ""); toolbar(r1, [bspec("Copy invite link", function () { copy(inviteLink(), "Invite link copied. Share it with whoever is joining."); }, 150, { fid: "sh1", min: 60 }), bspec("Copy code only", function () { copy(code, "Mod code copied."); }, 150, { fid: "sh2", min: 60 })], { maxW: cwid, outer: cwid });
+    var r1 = h("div", ""); toolbar(r1, [bspec("Copy invite link", function () { copy(inviteLink(), "Invite link copied. Share it with whoever is joining.", ct); }, 150, { fid: "sh1", min: 60 }), bspec("Copy code only", function () { copy(code, "Mod code copied.", ct); }, 150, { fid: "sh2", min: 60 })], { maxW: cwid, outer: cwid });
     r1.style.marginBottom = "8em"; c.appendChild(r1);
     c.appendChild(Para("LAN worlds: the host's world mods only exist in the host's game. Anyone joining over LAN should add the same world mods (use this code) and restart once, otherwise modded blocks and items won't show up for them.", "808080"));
     c.appendChild(Para("Got a code or link? Paste it here:", "FFFFFF"));
