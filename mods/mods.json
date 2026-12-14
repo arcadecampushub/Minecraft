@@ -553,6 +553,486 @@
     "1.8.8",
     "1.12.2"
    ]
+  },
+  {
+   "id": "m6-afk",
+   "name": "AFK",
+   "description": "/afk marks you as away (everyone is told), moving brings you back. After 5 minutes without moving you go AFK automatically (/afk time <minutes>, 0 = off). /afk list shows who is away.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-afk.js",
+   "needs": [],
+   "icon": "Z",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-announcer",
+   "name": "Announcer & Tips",
+   "description": "/broadcast <message> shows a big announcement to everyone (cheats/op, & colours). Every 10 minutes a helpful tip about the loaded mods appears in chat (/tips off to stop, /tips every <minutes>, /tips now).",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-announcer.js",
+   "needs": [],
+   "icon": "!",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-autofeed",
+   "name": "Auto Feed",
+   "description": "/autofeed on: when your food bar drops to 7 drumsticks or less you automatically eat the best food in your inventory (never rotten flesh, spider eyes, poisonous potatoes, pufferfish or golden apples). Per player.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-autofeed.js",
+   "needs": [],
+   "icon": "B",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-calc",
+   "name": "Calculator",
+   "description": "/calc <expression> does maths in chat: + - * / % ^, brackets, sqrt, sin/cos/tan (degrees), round/floor/ceil, abs, min/max, pi. Handy helpers: /calc stacks <n> (items -> stacks of 64) and /calc nether <x> <z> (Overworld -> Nether coordinates).",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-calc.js",
+   "needs": [],
+   "icon": "=",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-condense",
+   "name": "Condense",
+   "description": "/condense turns every 9 iron/gold ingots, diamonds, emeralds, redstone, coal, lapis, wheat, slimeballs and melon slices you carry into their blocks (and 4 snowballs/clay balls/quartz into blocks). /condense <item> does just one kind.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-condense.js",
+   "needs": [],
+   "icon": "C",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-enchant",
+   "name": "Enchanter",
+   "description": "/ench <enchantment> [level] puts any enchantment on the held item, on any item and up to level 10 (sharpness, efficiency, fortune, unbreaking, protection, looting, power, infinity, mending on 1.12...). /ench list shows the names. Needs cheats/op.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-enchant.js",
+   "needs": [],
+   "icon": "E",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-fun",
+   "name": "Party Games",
+   "description": "/roll [sides] rolls a dice, /flip flips a coin, /8ball <question> asks the magic 8-ball, /rps <rock|paper|scissors> plays against the server. Everyone online sees the result.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-fun.js",
+   "needs": [],
+   "icon": "?",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-god",
+   "name": "God Mode",
+   "description": "/god toggles invulnerability in survival: no damage from mobs, falls, lava or the void... (kept after respawn, saved per world). Needs cheats/op.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-god.js",
+   "needs": [],
+   "icon": "G",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-hat",
+   "name": "Hats",
+   "description": "/hat puts the item or block in your hand on your head (glass, pumpkins, flowers, anything). Your old helmet goes back to your hand. /hat off takes it off.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-hat.js",
+   "needs": [],
+   "icon": "H",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-itemclear",
+   "name": "Auto Item Clear",
+   "description": "Removes items lying on the ground every 15 minutes, with a warning 30 and 5 seconds before, so mob farms and explosions don't lag the world. Items dropped in the last 30 seconds are kept. /itemclear now, /itemclear every <minutes>, /itemclear off.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-itemclear.js",
+   "needs": [],
+   "icon": "L",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-launchpads",
+   "name": "Launch Pads",
+   "description": "Step on a Slime Block to get launched high into the air (and a little forward, in the direction you look). Landing after a launch never hurts. Sneak to stand on slime normally. /launchpad power <1-5> changes the height.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-launchpads.js",
+   "needs": [],
+   "icon": "^",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-near",
+   "name": "Nearby Radar",
+   "description": "/near [radius] lists the players near you with their distance and counts the mobs and animals around you by type (default 32 blocks, max 128).",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-near.js",
+   "needs": [],
+   "icon": "N",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-nightvision",
+   "name": "Night Vision",
+   "description": "/nv toggles permanent night vision for you (kept after death and respawn, no flickering at the end). Works in survival, no cheats needed.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-nightvision.js",
+   "needs": [],
+   "icon": "V",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-nohunger",
+   "name": "No Hunger",
+   "description": "/nohunger keeps your food bar full (per player, saved per world). Needs cheats/op when other players are online, so it can't be used to get an edge on a shared LAN world.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-nohunger.js",
+   "needs": [],
+   "icon": "F",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-nomobs",
+   "name": "No Hostile Mobs",
+   "description": "/nomobs on removes zombies, skeletons, creepers, spiders, slimes, ghasts and other hostile mobs around players while keeping your difficulty (hunger, animals and everything else stay the same). /nomobs off brings them back. Saved per world.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/m6-nomobs.js",
+   "needs": [],
+   "icon": "!",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-powerpads",
+   "name": "Power Pads",
+   "description": "Standing on special blocks gives short buffs: Block of Gold = Speed II, Block of Emerald = Regeneration II, Block of Redstone = Jump Boost II, Lapis Lazuli Block = Night Vision, Block of Diamond = Haste II. Build speed lanes, healing spots and jump pads. /powerpads on|off (per world).",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-powerpads.js",
+   "needs": [],
+   "icon": "*",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-regen",
+   "name": "Fast Regen",
+   "description": "Health comes back faster while you are fed: /regen <1-5> sets the speed (half-hearts per second while food >= 6), /regen off for vanilla. Default 1. Saved per world.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/m6-regen.js",
+   "needs": [],
+   "icon": "+",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-rename",
+   "name": "Item Rename",
+   "description": "/rename <name> names the item in your hand, with & colour codes (&c red, &a green, &l bold...), no anvil or XP needed. /rename clear removes the name.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-rename.js",
+   "needs": [],
+   "icon": "N",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-repair",
+   "name": "Repair",
+   "description": "/repair fixes the item in your hand, /repair all fixes every tool, weapon and armor piece you carry. Needs cheats/op (like /give).",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-repair.js",
+   "needs": [],
+   "icon": "W",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-replant",
+   "name": "Auto Replant",
+   "description": "Breaking a fully grown crop (wheat, carrots, potatoes, beetroot, nether wart) harvests it and plants it again right away, so farming is one click. Sneak while breaking to remove the crop for real. /replant on|off per player.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-replant.js",
+   "needs": [],
+   "icon": "P",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-rtp",
+   "name": "Random Teleport",
+   "description": "/rtp [radius] teleports you to a random safe spot on dry land (default 2000 blocks from spawn, max 10000). You hover until the chunk has loaded, then land on solid ground with no fall damage. 30 s cooldown, feeds /back.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-rtp.js",
+   "needs": [],
+   "icon": "R",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-sleep",
+   "name": "One Player Sleep",
+   "description": "On LAN worlds the night is skipped when enough players are in bed (default 1 player = anyone, /sleep percent <1-100> to change). Also clears rain in the morning. Everyone is told who went to bed.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/m6-sleep.js",
+   "needs": [],
+   "icon": "z",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-sort",
+   "name": "Inventory Sort",
+   "description": "/sort tidies your backpack: stacks of the same item are merged and everything is ordered by item. Your hotbar and armor are left alone (/sort all includes the hotbar).",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m6-sort.js",
+   "needs": [],
+   "icon": "S",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-timelock",
+   "name": "Time Lock",
+   "description": "/timelock <day|noon|sunset|night|midnight> freezes the sun at that time, /timelock off lets time run again. Uses the vanilla doDaylightCycle rule, so it is saved in the world. Needs cheats/op.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/m6-timelock.js",
+   "needs": [],
+   "icon": "T",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-tpa",
+   "name": "Teleport Requests",
+   "description": "For LAN worlds: /tpa <player> asks to teleport to someone, /tpahere <player> asks them to come to you, they answer with /tpaccept or /tpdeny. Requests expire after 60 seconds. No cheats needed. Feeds /back.",
+   "version": "1.0.0",
+   "kind": "commands",
+   "file": "mods/m6-tpa.js",
+   "needs": [],
+   "icon": "A",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-weatherlock",
+   "name": "Weather Lock",
+   "description": "/weatherlock clear keeps the sky clear forever (no more rain interrupting builds), /weatherlock rain or thunder keeps it stormy, /weatherlock off lets the weather change again. Saved per world. Needs cheats/op.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/m6-weatherlock.js",
+   "needs": [],
+   "icon": "W",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-xpboost",
+   "name": "XP Boost",
+   "description": "/xpboost <0.5-10> multiplies every bit of experience players collect in this world (mining, mobs, smelting, breeding, fishing). Default 2x. /xpboost 1 turns it off. Saved per world; changing it needs cheats/op when others are online.",
+   "version": "1.0.0",
+   "kind": "rules",
+   "file": "mods/m6-xpboost.js",
+   "needs": [],
+   "icon": "X",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-wands-arcane",
+   "name": "Arcane Wands",
+   "description": "Three arcane wands (Tools/Combat tabs, right-click, with cooldowns): Leap Wand throws you far in the direction you look and you land without fall damage, Gravity Wand pulls every mob near where you aim towards you, Golem Wand summons a friendly Iron Golem where you aim (1 minute cooldown). Craftable (rabbit hide or feather / ender eye / pumpkin on gold sticks).",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m6-wands-arcane.js",
+   "needs": [],
+   "icon": "A",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-wands-elemental",
+   "name": "Elemental Wands",
+   "description": "Three new wands (Combat tab, right-click, with cooldowns): Frost Wand freezes mobs where you aim (Slowness IV + Weakness, puts out fire), Wind Wand blasts every mob around you away, Storm Wand calls lightning on up to 4 hostile mobs near where you aim. Craftable (snowball / feather / redstone block on gold sticks).",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m6-wands-elemental.js",
+   "needs": [],
+   "icon": "*",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m6-wands-support",
+   "name": "Support Wands",
+   "description": "Three helper wands (Tools tab, right-click, with cooldowns) that also help the players next to you: Swiftness Wand gives Speed II + Jump Boost II for 30 s, Guardian Wand gives Resistance II, Absorption II and Fire Resistance for 20 s, Purify Wand removes poison, wither, slowness, weakness, blindness, hunger, nausea and mining fatigue, puts out fire and heals 2 hearts. Craftable (sugar / iron block / milk bucket on gold sticks).",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m6-wands-support.js",
+   "needs": [],
+   "icon": "+",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
   }
  ]
 }
