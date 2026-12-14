@@ -557,7 +557,7 @@
     } catch (e) { SAFE = { t: 0, r: 0, b: 0, l: 0 }; }
   }
   function computeScale() {
-    VP = vpRect(); DPR = (window.devicePixelRatio || 1) * (VP.z || 1);
+    VP = vpRect(); DPR = ((window.__achRealDPR ? window.__achRealDPR() : window.devicePixelRatio) || 1) * (VP.z || 1);
     COARSE = mq("(pointer: coarse)");
     readSafe();
     var aw = Math.max(1, VP.w - SAFE.l - SAFE.r), ah = Math.max(1, VP.h - SAFE.t - SAFE.b);
@@ -1160,14 +1160,14 @@
   }
   var lt = 0;
   function onViewport() {
-    var vp = vpRect(), key = [vp.w, vp.h, (window.devicePixelRatio || 1) * (vp.z || 1)].join("|");
+    var vp = vpRect(), key = [vp.w, vp.h, ((window.__achRealDPR ? window.__achRealDPR() : window.devicePixelRatio) || 1) * (vp.z || 1)].join("|");
     rootEl.style.left = vp.x + "px"; rootEl.style.top = vp.y + "px";
-    clearTimeout(lt); lt = setTimeout(function () { var v2 = vpRect(); if ([v2.w, v2.h, (window.devicePixelRatio || 1) * (v2.z || 1)].join("|") + "" !== lastSize.split("|").slice(0, 3).join("|")) layout(); }, 80);
+    clearTimeout(lt); lt = setTimeout(function () { var v2 = vpRect(); if ([v2.w, v2.h, ((window.__achRealDPR ? window.__achRealDPR() : window.devicePixelRatio) || 1) * (v2.z || 1)].join("|") + "" !== lastSize.split("|").slice(0, 3).join("|")) layout(); }, 80);
   }
   window.addEventListener("resize", onViewport);
   if (window.visualViewport) { window.visualViewport.addEventListener("resize", onViewport); window.visualViewport.addEventListener("scroll", onViewport); }
   window.addEventListener("orientationchange", function () { setTimeout(function () { layout(); }, 120); });
-  (function watchDpr() { try { var m = matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)"); var f = function () { m.removeEventListener("change", f); layout(); watchDpr(); }; m.addEventListener("change", f); } catch (e) {} })();
+  (function watchDpr() { try { var m = matchMedia("(resolution: " + ((window.__achRealDPR ? window.__achRealDPR() : window.devicePixelRatio) || 1) + "dppx)"); var f = function () { m.removeEventListener("change", f); layout(); watchDpr(); }; m.addEventListener("change", f); } catch (e) {} })();
   try { var mqc = matchMedia("(pointer: coarse)"); mqc.addEventListener("change", function () { layout(); }); } catch (e) {}
 
   /* ---------------------------------------------------------------- floating launcher (only without the game's own Mods buttons) */
@@ -1554,7 +1554,7 @@
 
   /* ---- client mods (window.achClient or the built-in list): Video Settings style two-column buttons */
   var selfSet = 0, uiDrag = false;
-  var GROUPS = { visual: "Visual", hud: "HUD", controls: "Controls", utility: "Utility" };
+  var GROUPS = { performance: "Performance", visual: "Visual", hud: "HUD", controls: "Controls", utility: "Utility" };
   function colorStr(v) { if (typeof v === "number") return "#" + ("000000" + (v & 0xFFFFFF).toString(16)).slice(-6).toUpperCase(); v = String(v || ""); return /^#?[0-9a-f]{6}$/i.test(v) ? "#" + v.replace("#", "").toUpperCase() : "#FFFFFF"; }
   function colorOut(str, like) { return typeof like === "number" ? parseInt(str.slice(1), 16) : str; }
   function cstatus(id) { try { return window.achClient && window.achClient.status ? window.achClient.status(id) : null; } catch (e) { return null; } }

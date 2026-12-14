@@ -164,4 +164,75 @@
     patch(window.WebGL2RenderingContext && WebGL2RenderingContext.prototype);
     G.stats.installed = true;
   } catch (e) { G.stats.error = String(e); }
+
+  /* ---- FPS Boost (client mod "fpsboost") ------------------------------------------------------------------
+   * Render scale: every Eaglercraft build sizes its canvas as clientWidth * window.devicePixelRatio, re-read every
+   * frame (1.8.8 / 1.12.2: PlatformInput.update), so reporting a smaller devicePixelRatio makes the game draw fewer
+   * pixels and the browser stretches the canvas back to full size. Mouse coordinates use the same ratio, so aiming
+   * and clicking stay right. G.realDPR() / window.__achRealDPR() give the true value to our own UI.
+   * GPU hint: new WebGL contexts ask for the fast GPU (dual-GPU laptops) and no MSAA. Only while the boost is on. */
+  var dprDesc = null, scale = 1, boostOn = false;
+  try {
+    dprDesc = Object.getOwnPropertyDescriptor(window, "devicePixelRatio") ||
+      (window.Window && Object.getOwnPropertyDescriptor(Window.prototype, "devicePixelRatio")) || null;
+  } catch (e) {}
+  function realDPR() {
+    try { var v = dprDesc && dprDesc.get ? dprDesc.get.call(window) : (dprDesc ? dprDesc.value : 1); return v > 0 ? v : 1; } catch (e) { return 1; }
+  }
+  G.realDPR = window.__achRealDPR = realDPR;
+  var dprHooked = false;
+  function hookDpr() {
+    if (dprHooked || !dprDesc) return;
+    try {
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, enumerable: true,
+        get: function () { var r = realDPR(); return scale < 0.999 ? Math.max(0.1, r * scale) : r; },
+        set: function () {} });
+      dprHooked = true;
+    } catch (e) { G.stats.dprError = String(e); }
+  }
+  var sharp = true;
+  function lowresClass() { try { document.documentElement.classList.toggle("ach-lowres", sharp && scale < 0.999); } catch (e) {} }
+  /* only the builds whose canvas size AND mouse mapping both re-read devicePixelRatio every frame (checked in their
+     code): 1.8.8 and 1.12.2-fixed. 1.5.2 caches it at start, so a change there would put the mouse off target. */
+  G.canScale = /\/(1\.8\.8|1\.12\.2-fixed)\//.test(location.pathname) || !!window.__achAllowScale;
+  G.setRenderScale = function (v) {
+    v = +v; v = isFinite(v) ? Math.max(0.25, Math.min(1, v)) : 1;
+    if (!G.canScale) v = 1;
+    scale = v; if (v < 0.999) hookDpr();
+    G.stats.renderScale = scale;
+    lowresClass();
+  };
+  G.setSharp = function (on) { sharp = !!on; lowresClass(); };
+  G.getRenderScale = function () { return scale; };
+  G.setBoost = function (on) { boostOn = !!on; };
+  try {
+    var st2 = JSON.parse(localStorage.getItem("achClient.v1") || "null"), fb2 = st2 && st2.mods && st2.mods.fpsboost;
+    if (fb2 && fb2.on) {
+      boostOn = true;
+      if (fb2.opt && fb2.opt.sharp === false) sharp = false;
+      var sc = fb2.opt && typeof fb2.opt.scale === "number" ? fb2.opt.scale : 100;
+      var as = fb2.opt && typeof fb2.opt.autoScaleNow === "number" ? fb2.opt.autoScaleNow : 100;
+      G.setRenderScale(Math.min(sc, (fb2.opt && fb2.opt.autoscale === false) ? 100 : as) / 100);
+    }
+  } catch (e) {}
+  try {
+    var css = document.createElement("style");   // keep the stretched canvas sharp-edged instead of blurry
+    css.textContent = "html.ach-lowres canvas{image-rendering:pixelated;image-rendering:crisp-edges}";
+    (document.head || document.documentElement).appendChild(css);
+  } catch (e) {}
+  try {
+    var oGC = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+      if (boostOn && (type === "webgl" || type === "webgl2" || type === "experimental-webgl")) {
+        try {
+          var a = {}; if (attrs && typeof attrs === "object") for (var k in attrs) a[k] = attrs[k];
+          if (!a.powerPreference || a.powerPreference === "default") a.powerPreference = "high-performance";
+          a.antialias = false;
+          G.stats.ctxHint = true;
+          return oGC.call(this, type, a);
+        } catch (e) {}
+      }
+      return oGC.apply(this, arguments);
+    };
+  } catch (e) {}
 })();

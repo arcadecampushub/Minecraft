@@ -296,6 +296,98 @@
     } catch (e) { return false; }
   }
 
+  /* ---- FPS Boost ---------------------------------------------------
+   * Page level (every client with client-mods-boot.js): render scale = the game draws fewer pixels (devicePixelRatio
+   * reported lower, see client-mods-boot.js) and the browser stretches the canvas; auto render scale steps it down
+   * while FPS is under the target and back up when it recovers; new WebGL contexts ask for the fast GPU, no MSAA.
+   * ModAPI clients: a fast video-settings profile (released again when the mod is turned off). When the FPS Boost
+   * world mod (mods/m5-fpsboost.js) is loaded it owns the video settings and this mod only does the page-level part. */
+  var FB = { fps: 0, n: 0, t0: 0, low: 0, high: 0, applied: null, profile: null };
+  var FB_PROFILES = {
+    balanced: { rd: 8, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 1, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0 } },
+    max: { rd: 6, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 2, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0, customItemsOF: 0 } },
+    potato: { rd: 4, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 2, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0, customItemsOF: 0 } }
+  };
+  function fbWorldMod() { return !!window.__achFpsBoostWorld; }
+  function fbScaleNow() {   // the scale in use: the max you picked, or lower while auto scale has stepped down
+    var max = clamp(Num("fpsboost", "scale"), 25, 100);
+    if (!getOpt("fpsboost", "autoscale")) return max;
+    var a = num(modOpts("fpsboost").opt.autoScaleNow, max);   // kept in the store, not a visible option
+    return clamp(Math.min(a, max), Math.min(clamp(Num("fpsboost", "minscale"), 25, 100), max), max);
+  }
+  function fbApplyScale() { if (GL && GL.setRenderScale) { GL.setRenderScale(fbScaleNow() / 100); if (GL.setSharp) GL.setSharp(!!getOpt("fpsboost", "sharp")); } }
+  function fbRebuild() {   // chunk renderers rebuild on the game's own next frame (RenderGlobal compares render distances)
+    try {
+      var rg = ModAPI.mc.renderGlobal, raw = rg && rg.getRef ? rg.getRef() : null;
+      var k = raw && Object.keys(raw).filter(function (x) { return /^\$renderDistanceChunks\d*$/.test(x); })[0];
+      if (k) raw[k] = -1;
+    } catch (e) {}
+  }
+  function fbSettings(on) {
+    var fields = [];
+    Object.keys(FB_PROFILES.potato.set).concat(["renderDistanceChunks"]).forEach(function (f) { if (OVR.saved[f] && OVR.saved[f].owner === "fpsboost") fields.push(f); });
+    if (!on || fbWorldMod()) { if (fields.length) { fields.forEach(function (f) { OVR.release("fpsboost", f); }); fbRebuild(); } FB.applied = null; return; }
+    var name = getOpt("fpsboost", "profile"), p = FB_PROFILES[name] || FB_PROFILES.balanced;
+    if (FB.applied === name) return;
+    fields.forEach(function (f) { OVR.release("fpsboost", f); });
+    var n = 0, s = GA.settings();
+    for (var f in p.set) {
+      if (f === "particleSetting" && isOn("particles")) continue;   // the Fewer Particles mod owns it
+      if (OVR.set("fpsboost", f, p.set[f])) n++;
+    }
+    var rk = s && GA.prop(s, "renderDistanceChunks");
+    if (rk && num(s[rk], 0) > p.rd) OVR.set("fpsboost", "renderDistanceChunks", p.rd);
+    if (n) fbRebuild();
+    FB.applied = name;
+  }
+  function fbFps() {   // the game's own counter on ModAPI clients, else frames the page painted last second
+    try { var f = window.ModAPI && ModAPI.hooks && ModAPI.hooks.methods.nmc_Minecraft_getDebugFPS; if (f) { var v = f() | 0; if (v > 0) return v; } } catch (e) {}
+    return FB.fps;
+  }
+  def({ id: "fpsboost", name: "FPS Boost", group: "performance", needs: "any",
+    desc: "Makes the game run faster. Render scale draws fewer pixels (the biggest win on Chromebooks); auto scale lowers it only while FPS is under the target. On the modded clients it also switches to fast video settings (no smooth lighting, clouds, FXAA, shaders, dynamic lights; fewer particles; render distance capped) and gives them back when turned off. Works with the FPS Boost mod in the Mods list (adaptive render distance, entity culling).",
+    options: [O("scale", "Render scale (%)", "number", 100, { min: 25, max: 100, step: 5 }),
+      O("autoscale", "Auto render scale", "bool", true),
+      O("minscale", "Lowest auto scale (%)", "number", 50, { min: 25, max: 100, step: 5 }),
+      O("target", "Target FPS", "number", 45, { min: 20, max: 144, step: 5 }),
+      O("sharp", "Sharp pixels when scaled", "bool", true),
+      O("profile", "Video settings (modded clients)", "choice", "balanced", { choices: ["balanced", "max", "potato"] })],
+    start: function (m) {
+      if (GL && GL.setBoost) GL.setBoost(true);
+      FB.t0 = NOW(); FB.n = 0; FB.low = FB.high = 0; FB.applied = null;
+      fbApplyScale();
+      R(m, function (t) { FB.n++; if (t - FB.t0 >= 1000) { FB.fps = Math.round(FB.n * 1000 / (t - FB.t0)); FB.n = 0; FB.t0 = t; } });
+      function tick() {
+        var notes = [];
+        if (GA.ready()) { fbSettings(true); notes.push(fbWorldMod() ? "video settings: FPS Boost mod" : "video settings: " + getOpt("fpsboost", "profile")); }
+        var fps = fbFps(), tg = Num("fpsboost", "target");
+        if (getOpt("fpsboost", "autoscale") && GL && GL.canScale && GA.inGame() && !document.hidden && fps > 0) {
+          var cur = fbScaleNow(), max = clamp(Num("fpsboost", "scale"), 25, 100), lo = Math.min(clamp(Num("fpsboost", "minscale"), 25, 100), max);
+          if (fps < tg) { FB.low++; FB.high = 0; } else if (fps >= Math.min(tg + 15, tg * 1.3)) { FB.high++; FB.low = 0; } else { FB.low = FB.high = 0; }
+          var next = cur;
+          if (FB.low >= 3 && cur > lo) { next = Math.max(lo, cur - 10); FB.low = 0; }
+          else if (FB.high >= 10 && cur < max) { next = Math.min(max, cur + 10); FB.high = 0; }
+          if (next !== cur) { modOpts("fpsboost").opt.autoScaleNow = next; save(); fbApplyScale(); }
+        }
+        if (GL && GL.canScale) notes.push("render " + fbScaleNow() + "%" + (getOpt("fpsboost", "autoscale") ? " (auto)" : ""));
+        else if (GL) notes.push("render scale not supported on this version");
+        notes.push(fps + " FPS");
+        status(m, GL || GA.ready() ? "ok" : "degraded", notes.join(", "));
+      }
+      tick(); T(m, tick, 1);
+    },
+    stop: function () {
+      if (GL && GL.setRenderScale) GL.setRenderScale(1);
+      if (GL && GL.setBoost) GL.setBoost(false);
+      if (GA.ready()) fbSettings(false);
+    } });
+  /* option changes apply at once (scale / profile) */
+  listeners.push(function (id, key) {
+    if (id !== "fpsboost" || !isOn("fpsboost")) return;
+    if (key === "scale" || key === "minscale" || key === "autoscale" || key === "sharp") { if (key !== "sharp") { modOpts("fpsboost").opt.autoScaleNow = clamp(Num("fpsboost", "scale"), 25, 100); save(); } fbApplyScale(); }
+    if (key === "profile" && GA.ready()) { FB.applied = null; fbSettings(true); }
+  });
+
   /* ---- Fullbright -------------------------------------------------- */
   function fbApply(m) {
     var lvl = clamp(Num("fullbright", "level"), 0, 100) / 100, meth = getOpt("fullbright", "method");
@@ -896,7 +988,7 @@
       if (!ensure()) return;
       var o = function (k) { return getOpt("crosshair", k); };
       if (!crossBox) { crossBox = h("div", "cross"); crossC = document.createElement("canvas"); crossBox.appendChild(crossC); root.appendChild(crossBox); }
-      var S = Math.round(o("size")), T_ = Math.round(o("thick")), G = Math.round(o("gap")), dim = (S + G + T_ + 4) * 2, dpr = window.devicePixelRatio || 1, ctr = center();
+      var S = Math.round(o("size")), T_ = Math.round(o("thick")), G = Math.round(o("gap")), dim = (S + G + T_ + 4) * 2, dpr = (window.__achRealDPR ? window.__achRealDPR() : window.devicePixelRatio) || 1, ctr = center();
       var sig = [o("shape"), o("color"), S, T_, G, o("dot"), o("outline"), o("opacity"), dpr].join("|");
       crossBox.style.left = Math.round(ctr[0]) + "px"; crossBox.style.top = Math.round(ctr[1]) + "px";
       if (crossC.__sig === sig) return; crossC.__sig = sig;

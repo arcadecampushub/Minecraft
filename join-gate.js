@@ -125,7 +125,7 @@
     ].join("\n");
   }
   function computeScale() {
-    var dpr = window.devicePixelRatio || 1, Wp = innerWidth * dpr, Hp = innerHeight * dpr, s = 1;
+    var dpr = (window.__achRealDPR ? window.__achRealDPR() : window.devicePixelRatio) || 1, Wp = innerWidth * dpr, Hp = innerHeight * dpr, s = 1;
     while (s < 4 && Wp / (s + 1) >= 320 && Hp / (s + 1) >= 240) s++;
     if (window.__achGuiInfo && window.__achGuiInfo.scale >= 1) s = window.__achGuiInfo.scale;
     SC = s / dpr; Wg = Math.ceil(innerWidth / SC); Hg = Math.ceil(innerHeight / SC);

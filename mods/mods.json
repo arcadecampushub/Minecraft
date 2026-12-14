@@ -537,6 +537,22 @@
     "1.8.8",
     "1.12.2"
    ]
+  },
+  {
+   "id": "m5-fpsboost",
+   "name": "FPS Boost",
+   "description": "Makes the game run faster: Fast graphics, no smooth lighting/clouds/FXAA/shaders/dynamic lights, fewer particles, no entity shadows, adaptive render distance (drops when FPS is low, comes back when it recovers), far mobs/items/chests not drawn. Profiles: /fpsboost balanced|max|potato|off. Your own video settings come back when it is off.",
+   "version": "1.0.0",
+   "kind": "qol",
+   "file": "mods/m5-fpsboost.js",
+   "needs": [],
+   "icon": "F",
+   "affectsWorld": false,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
   }
  ]
 }
