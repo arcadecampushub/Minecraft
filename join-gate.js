@@ -349,6 +349,9 @@
     } catch (e) {}
   }
   attach();
-  setInterval(attach, 1000);
+  /* (UIFIX) was setInterval(attach, 1000) forever. mods-menu.js assigns window.achMods once while the page loads;
+     re-attach a few times after that, then stop. */
+  var attachN = 0, attachIv = setInterval(function () { attach(); if (++attachN >= 30) clearInterval(attachIv); }, 1000);
+  window.addEventListener("load", attach);
   window.__achJoinGateApi = api;
 })();

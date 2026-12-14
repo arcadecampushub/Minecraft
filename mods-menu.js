@@ -29,6 +29,9 @@
   /* clients with real gameplay mods (EaglerForge): 1.8.8 and our 1.12.2-fixed build */
   var MODDABLE = VER === "1.8.8" || /\/1\.12\.2-fixed\//.test(location.pathname);
   var OPENBTN = VER === "1.12.2" ? "Open Resource Pack Folder" : VER === "1.5.2" ? "Open texture pack folder" : "Open resource pack";
+  /* Minecraft versions whose packs this client can use (same pack format): Modrinth search filter + pack download + "fits".
+     1.8.8: every 1.8.x (pack_format 1), 1.12.2: 1.12.x (pack_format 3), 1.5.2: 1.5.x (old texture packs). (FX) */
+  var MR_VERS = VER === "1.12.2" ? ["1.12.2", "1.12.1", "1.12"] : VER === "1.8.8" ? ["1.8.9", "1.8.8", "1.8.7", "1.8.6", "1.8.5", "1.8.4", "1.8.3", "1.8.2", "1.8.1", "1.8"] : VER === "1.5.2" ? ["1.5.2", "1.5.1", "1.5"] : [VER];
   var LS = "achMods.v3", LS_OLD = "achMods.v2", SS_PENDING = "achMods.pending", SS_DRAFT = "achMods.createDraft", SS_GUARD = "achMods.guard";
   var MAX_MB = 60;
   var ID_RE = /^[A-Za-z0-9_.\-]{1,48}$/;
@@ -93,12 +96,20 @@
   }
   function removeHud(id) { if (!hud) return; var e = hud.shadowRoot.querySelector("[data-id='" + id + "']"); if (e) e.remove(); }
 
+  /* Built-in fallback effects, only when client-mods.js (window.achClient) is NOT on the page. (UIFIX) It used to run
+     every 500 ms unconditionally and reset the canvas filter/transform to "none", wiping client-mods.js's own
+     zoom / vibrance / colour filters; now it only writes when its own value changes. */
+  var fxLast = "";
   function applyFx() {
+    if (hasClient()) return;
     var c = gameCanvas(); if (!c) return;
     var f = [], t = "";
     if (store.on.bright) f.push("brightness(" + (store.opt.bright || 1.4) + ") contrast(1.05)");
     if (store.on.vibrance) f.push("saturate(" + (store.opt.vibrance || 1.5) + ")");
     if (store.on.zoom && fx.zoomHeld) t = "scale(" + (store.opt.zoom || 3) + ")";
+    var key = f.join(" ") + "|" + t + "|" + !!store.on.zoom;
+    if (key === fxLast && c.__achMm === key) return; fxLast = key; c.__achMm = key;
+    if (key === "||false" && !c.style.filter && !c.style.transform) return;   // nothing on and nothing set: never touch the canvas
     c.style.setProperty("filter", f.join(" ") || "none");
     c.style.setProperty("transform", t || "none");
     c.style.setProperty("transform-origin", "center center");
@@ -399,7 +410,7 @@
   function hasPacks() { return !!(window.achPacks && typeof window.achPacks.list === "function"); }
   /* Packs are remembered per game version: rec.gv = Minecraft versions the pack supports (from Modrinth).
      Only packs that support THIS client's version are listed, shared or re-installed here. */
-  function packFits(p) { return !p || !Array.isArray(p.gv) ? true : p.gv.indexOf(VER) >= 0; }
+  function packFits(p) { return !p || !Array.isArray(p.gv) ? true : p.gv.some(function (v) { return MR_VERS.indexOf(v) >= 0; }); }
   function packsHere() { return store.packs.filter(packFits); }
   var gvBusy = false;
   function checkPackVersions() {
@@ -413,10 +424,12 @@
   setTimeout(checkPackVersions, 1500);
   function installPack(proj, cb) {
     var id = proj.project_id || proj.id;
-    var u = API + "/project/" + encodeURIComponent(id) + "/version?game_versions=" + encodeURIComponent(JSON.stringify([VER]));
+    var u = API + "/project/" + encodeURIComponent(id) + "/version?game_versions=" + encodeURIComponent(JSON.stringify(MR_VERS));
     fetch(u).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (vs) {
       var file = null;
-      for (var i = 0; i < vs.length && !file; i++) { var fl = vs[i].files || []; file = fl.filter(function (x) { return x.primary; })[0] || fl[0]; }
+      /* newest version made for exactly this game version first, then the newest one for a compatible version (FX) */
+      vs = (Array.isArray(vs) ? vs : []).slice().sort(function (a, b) { return ((b.game_versions || []).indexOf(VER) >= 0) - ((a.game_versions || []).indexOf(VER) >= 0); });
+      for (var i = 0; i < vs.length && !file; i++) { var fl = (vs[i].files || []).filter(function (x) { return /\.zip$/i.test(x.filename || ""); }); file = fl.filter(function (x) { return x.primary; })[0] || fl[0]; }
       var url = file && cdn(file.url);
       if (!url || !/\.zip$/i.test(file.filename)) throw new Error("No zip for " + VER + ".");
       if (file.size > MAX_MB * 1048576) throw new Error(proj.title + " is " + mb(file.size) + ". Over " + MAX_MB + " MB can freeze the browser.");
@@ -1267,10 +1280,10 @@
 
   /* ================================================================== the hub */
   var tab = (MODDABLE ? "catalog" : "client"), open = false, requiredView = null, ctx = null, scope = "defaults", filt = { q: "", kind: "" };
-  var PK = { mode: "installed", dl: {}, busy: {} }, hubScr = null, lastView = "", scrolls = {}, rafR = 0;
+  var PK = { mode: "installed", dl: {}, busy: {}, cache: null, loading: false, again: false, err: null, sig: "", at: 0, unsub: null }, hubScr = null, lastView = "", scrolls = {}, rafR = 0;
   function openMenu(t) {
     if (t) tab = t;
-    open = true; requiredView = null;
+    open = true; requiredView = null; packsWatch(true);
     try { document.exitPointerLock(); } catch (e) {}
     if (!hubScr || stack.indexOf(hubScr) < 0) {
       hubScr = Screen({ dim: !!(ctx && ctx.screen === "pause"), closeOnEsc: true });
@@ -1281,7 +1294,7 @@
     catalog().then(function () { render(); });
   }
   function closeMenu() {
-    open = false; requiredView = null; hideTip(); keyCap = null;
+    open = false; requiredView = null; hideTip(); keyCap = null; packsWatch(false);
     while (stack.length) { var s = topScreen(); if (s === hubScr) { stack.pop(); s.el.remove(); break; } s.close(); }
     hubScr = null; updStack();
     try { var c = gameCanvas(); if (c && c.focus) c.focus({ preventScroll: true }); } catch (e) {}
@@ -1302,7 +1315,8 @@
 
   function tabDefs() {
     var defs = [];
-    if (ctx && ctx.screen === "create") defs.push(["world", "New world", "World"]); else if (ctx && ctx.screen !== "main" && ctx.folder) defs.push(["world", "This world", "World"]);
+    /* world mods only exist on the moddable clients (UIFIX: the old /1.12.2/ and /1.5.2/ pages showed an empty "This world" tab) */
+    if (MODDABLE) { if (ctx && ctx.screen === "create") defs.push(["world", "New world", "World"]); else if (ctx && ctx.screen !== "main" && ctx.folder) defs.push(["world", "This world", "World"]); }
     /* Gameplay mods (blocks, items, commands, rules) only exist for the modded 1.8.8 client. */
     if (MODDABLE) defs.push(["catalog", "Catalog", "Catalog"]);
     defs.push(["client", "Client", "Client"], ["packs", "Resource Packs", "Packs"], ["share", "Share", "Share"]);
@@ -1658,11 +1672,40 @@
 
   /* ---- resource packs */
   function nameOf(p) { return String(p.title || p.name || p.id || "pack").replace(/\.zip$/i, ""); }
+  /* The installed-pack list is read from the game's storage ASYNCHRONOUSLY and cached in PK.cache.
+     (UIFIX) It used to call achPacks.list() on EVERY render and schedule another render when it resolved: an endless
+     render loop while the Resource Packs tab was open. Every loop rebuilt all buttons, so clicks whose mousedown and
+     mouseup landed on different (replaced) buttons were lost - Browse Modrinth / Share / tabs "did nothing" - lists
+     could not be scrolled or dragged, and a CPU core stayed busy. Now: load once when the tab is shown, again on a
+     pack change event or after an operation, and re-render only when the result actually changed. */
+  function packsLoad() {
+    if (!hasPacks()) return;
+    if (PK.loading) { PK.again = true; return; }
+    PK.loading = true; PK.at = Date.now();
+    var p; try { p = Promise.resolve(window.achPacks.list()); } catch (e) { p = Promise.reject(e); }
+    p.then(function (arr) {
+      arr = Array.isArray(arr) ? arr : [];
+      var sig = JSON.stringify(arr.map(function (x) { return [x.id, x.name, x.enabled, x.applied, x.order, x.size, x.compatible, x.icon ? 1 : 0, x.description]; }));
+      var ch = PK.cache === null || PK.err !== null || sig !== PK.sig; PK.sig = sig; PK.cache = arr; PK.err = null; return ch;
+    }, function (e) {
+      var m = String((e && e.message) || e || "unknown error"), ch = PK.err !== m || PK.cache === null; PK.err = m; if (PK.cache === null) PK.cache = []; return ch;
+    }).then(function (ch) {
+      PK.loading = false; PK.at = Date.now();
+      if (PK.again) { PK.again = false; packsLoad(); }
+      if (ch && open) schedule();
+    });
+  }
+  function packsWatch(on) {
+    try {
+      if (on && !PK.unsub && window.achPacks && typeof window.achPacks.onChange === "function") PK.unsub = window.achPacks.onChange(function () { packsLoad(); });
+      else if (!on && PK.unsub) { PK.unsub(); PK.unsub = null; }
+    } catch (e) {}
+  }
   function packItems() {
     var out = [];
     if (hasPacks()) {
-      var l = []; try { l = window.achPacks.list() || []; } catch (e) {}
-      if (l && typeof l.then === "function") { l.then(function (arr) { PK.cache = arr; if (open) schedule(); }); l = PK.cache || []; } else PK.cache = l;
+      if (PK.cache === null || (!PK.loading && Date.now() - PK.at > 5000)) packsLoad();
+      var l = PK.cache || [];
       l.forEach(function (p) { out.push({ key: "p:" + (p.id || p.name), name: String(p.name), title: nameOf(p), enabled: !!p.enabled, applied: p.applied !== false, order: p.order || 0, icon: p.icon || "", desc: p.description || "", size: p.size || 0, compatible: p.compatible !== false, live: true }); });
     } else packsHere().forEach(function (p) {
       var queued = queue.some(function (f) { return f.name === p.file; });
@@ -1672,7 +1715,7 @@
   }
   function packIcon(url) { if (url) { try { var u = new URL(url, location.href); if (/^(data:image\/|blob:)/i.test(url) || u.origin === location.origin || cdn(url)) return { url: url }; } catch (e) {} } return { url: UI_BASE + "unknown_pack.png" }; }
   function packStatus(p) {
-    if (!p.live) return p.queued ? "\u00a7eAdded (waiting): press " + OPENBTN : "\u00a7aAdded \u00a77- turn it on in Options > Resource Packs";
+    if (!p.live) return p.queued ? "\u00a7eAdded (waiting): press " + OPENBTN : "\u00a7aAdded \u00a77- turn it on in Options > " + (VER === "1.5.2" ? "Texture Packs" : "Resource Packs");
     if (PK.busy[p.name]) return "\u00a7bWorking...";
     var sz = p.size ? " \u00a78- \u00a77" + mb(p.size) : "";
     var st = p.enabled ? (p.applied ? "\u00a7aEnabled" : "\u00a7aEnabled \u00a76- reload to apply") : "\u00a7eAdded";
@@ -1682,13 +1725,13 @@
   function packFor(proj) {
     var rec = store.packs.filter(function (x) { return x.id === proj.project_id; })[0]; if (!rec) return null;
     if (!hasPacks()) return { live: false, rec: rec };
-    var f = rec.file || "", l = PK.cache || []; if (!PK.cache) { try { l = window.achPacks.list() || []; } catch (e) {} }
+    var f = rec.file || "", l = PK.cache || []; if (PK.cache === null) packsLoad();
     var hit = (Array.isArray(l) ? l : []).filter(function (p) { return p.name === f || p.name === f.replace(/\.zip$/i, "") || p.id === f || p.id === f.replace(/\.zip$/i, ""); })[0];
     return hit ? { live: true, rec: rec, p: hit } : null;
   }
   function packOp(op, p, arg) {
     PK.busy[p.name] = 1; schedule();
-    var fin = function () { delete PK.busy[p.name]; render(); };
+    var fin = function () { delete PK.busy[p.name]; packsLoad(); render(); };
     try { Promise.resolve(window.achPacks[op](p.name, arg)).then(function (r) { if (r && r.needsReload) toast("Reload the game to apply the pack change.", false, "Resource Packs"); fin(); }, function (e) { toast((e && e.message) || "Pack operation failed.", true); fin(); }); }
     catch (e) { toast((e && e.message) || "Pack operation failed.", true); fin(); }
   }
@@ -1696,7 +1739,7 @@
     if (!it) return;
     confirmDlg({ title: "Remove " + it.title + "?", message: "The pack is deleted from this game. You can add it again later.", yes: "Remove", no: "Cancel", dim: ctx && ctx.screen === "pause" }).then(function (ok) {
       if (!ok) return;
-      if (it.live) { Promise.resolve(window.achPacks.remove(it.name)).then(function () { toast(it.title + " removed."); selKey = null; render(); }, function (e) { toast((e && e.message) || "Couldn't remove the pack.", true); }); }
+      if (it.live) { Promise.resolve(window.achPacks.remove(it.name)).then(function () { toast(it.title + " removed."); selKey = null; packsLoad(); render(); }, function (e) { toast((e && e.message) || "Couldn't remove the pack.", true); }); }
       else { store.packs = store.packs.filter(function (x) { return x.id !== it.sid; }); save(); selKey = null; toast(it.title + " removed from the list."); render(); }
     });
   }
@@ -1716,6 +1759,8 @@
     function empty(L, a, b) { var e = h("div", "empty"); e.style.paddingTop = "8em"; e.appendChild(T(a, "c", "A0A0A0")); if (b) e.appendChild(T(b, "c", "606060")); L.col.appendChild(e); }
     function section(L, title, arr, selected) {
       listHead(L, title);
+      if (hasPacks() && PK.cache === null) { L.col.appendChild(Spinner("Reading the game's packs")); return; }
+      if (PK.err && !selected) { var er = h("div", "empty"); er.style.paddingTop = "2em"; er.appendChild(T("\u00a7cCouldn't read the game's packs.", "c")); er.appendChild(T(PK.err.slice(0, 120), "c wrap", "808080")); L.col.appendChild(er); }
       if (!arr.length) { if (selected) empty(L, "No packs selected.", COARSE ? "Select one, then Use." : "Click a pack's icon to use it."); else empty(L, hasPacks() ? "No more packs." : "No packs added yet.", "Add file... or Browse Modrinth"); return; }
       fillRows(L, arr.map(function (p, i) { return { key: p.key, p: p, i: i }; }), function (it) { return rowFor(it.p, it.i, arr, selected); });
     }
@@ -1743,51 +1788,118 @@
     else { toolbar(s.ft, row1.concat(acts)); toolbar(s.ft, [doneSpec()]); }
     onSelect = function () { schedule(); };
   }
-  /* Modrinth browse with pagination */
-  var S = { q: "", sort: "downloads", hits: [], total: 0, page: 0, per: 20, busy: false, loaded: false, err: false, seq: 0 };
-  function search(page) {
-    var my = ++S.seq; S.page = Math.max(0, page || 0); S.busy = true; schedule();
-    var f = JSON.stringify([["versions:" + VER], ["project_type:resourcepack"]]);
-    fetch(API + "/search?limit=" + S.per + "&offset=" + (S.page * S.per) + "&index=" + S.sort + "&facets=" + encodeURIComponent(f) + (S.q ? "&query=" + encodeURIComponent(S.q) : ""))
-      .then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-        if (my !== S.seq) return; S.hits = Array.isArray(d.hits) ? d.hits : []; S.total = Number(d.total_hits) || 0; S.loaded = true; S.err = false;
-      }).catch(function () { if (my === S.seq) { S.err = true; S.loaded = true; S.hits = []; } })
-      .then(function () { if (my === S.seq) { S.busy = false; render(); var sc = hubScr && hubScr.bd.querySelector(".sc"); if (sc) sc.scrollTop = 0; } });
+  /* Modrinth browse (FX): packs for THIS game version only (MR_VERS), one continuous list. The next page is fetched
+     before you reach the end (about two screens ahead) and its rows are APPENDED to the open list in place - no
+     re-render, so wheel / trackpad / touch momentum and the scrollbar drag are never interrupted. Search runs as you
+     type (debounced) or on Enter; Sort re-queries. Clear loading / empty / error states; errors keep what was loaded. */
+  var S = { q: "", sort: "downloads", hits: [], total: 0, per: 40, busy: false, loaded: false, err: "", seq: 0, more: false, view: null, qT: 0 };
+  function mrUrl(off) {
+    var f = JSON.stringify([MR_VERS.map(function (v) { return "versions:" + v; }), ["project_type:resourcepack"]]);
+    return API + "/search?limit=" + S.per + "&offset=" + off + "&index=" + encodeURIComponent(S.sort) + "&facets=" + encodeURIComponent(f) + (S.q ? "&query=" + encodeURIComponent(S.q) : "");
+  }
+  function search(append) {
+    if (append && (S.busy || S.err || S.hits.length >= S.total)) return;
+    var my = ++S.seq, off = append ? S.hits.length : 0;
+    S.busy = true; S.more = !!append; S.err = "";
+    if (!append) { S.hits = []; S.total = 0; S.loaded = false; }
+    if (append && browseLive()) browseTail(); else schedule();
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, to = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+    fetch(mrUrl(off), ctl ? { signal: ctl.signal } : undefined)
+      .then(function (r) { if (!r.ok) throw new Error(r.status === 429 ? "Modrinth is busy (rate limit). Wait a moment." : "Modrinth answered HTTP " + r.status + "."); return r.json(); })
+      .then(function (d) {
+        if (my !== S.seq) return;
+        var seen = {}, add = []; S.hits.forEach(function (x) { seen[x.project_id] = 1; });
+        (d && Array.isArray(d.hits) ? d.hits : []).forEach(function (x) { if (x && x.project_id && !seen[x.project_id]) { seen[x.project_id] = 1; S.hits.push(x); add.push(x); } });
+        S.total = Math.max(Number(d && d.total_hits) || 0, S.hits.length);
+        if (!add.length) S.total = S.hits.length;   // the API ran out early: stop asking
+        S.loaded = true; S.busy = false; S.more = false;
+        if (append && browseLive()) { browseAppend(add); return; }
+        render();
+        if (!append) { var V = S.view; if (V && V.L.sc.isConnected) V.L.sc.scrollTop = 0; }
+      })
+      .catch(function (e) {
+        if (my !== S.seq) return;
+        S.err = e && e.name === "AbortError" ? "Modrinth did not answer in time." : String((e && e.message) || "Couldn't reach Modrinth.");
+        if (/NetworkError|Failed to fetch|Load failed/i.test(S.err)) S.err = "Couldn't reach Modrinth. Check your connection.";
+        S.loaded = true; S.busy = false; S.more = false;
+        if (append && browseLive()) browseTail(); else render();
+      })
+      .then(function () { clearTimeout(to); });
+  }
+  function browseLive() { var V = S.view; return !!(V && open && tab === "packs" && PK.mode === "browse" && !requiredView && V.L.el.isConnected); }
+  function browseRow(p) {
+    var id = p.project_id, pf = packFor(p), busy = !!PK.dl[id], st, lab, fn, V = S.view;
+    if (busy) { st = "\u00a7bDownloading..."; lab = "..."; fn = null; }
+    else if (!pf) { st = "\u00a77Not added"; lab = "Add"; fn = function () { PK.dl[id] = 1; browseRefreshRow(id); installPack(p, function () { delete PK.dl[id]; if (browseLive()) browseRefreshRow(id); else render(); }); }; }
+    else if (!pf.live) { st = "\u00a7aAdded \u00a77- " + (VER === "1.5.2" ? "Options > Texture Packs" : "Options > Resource Packs"); lab = "Added"; fn = null; }
+    else if (PK.busy[pf.p.name]) { st = "\u00a7bWorking..."; lab = "..."; fn = null; }
+    else if (pf.p.enabled) { st = "\u00a7aEnabled"; lab = "Disable"; fn = function () { packOp("setEnabled", pf.p, false); }; }
+    else { st = "\u00a7eAdded"; lab = "Use"; fn = function () { packOp("setEnabled", pf.p, true); }; }
+    var ic = cdn(p.icon_url);
+    return Row({ key: "r:" + id, icon: ic ? { url: ic } : { url: UI_BASE + "unknown_pack.png" }, name: p.title, desc: p.description, status: st + " \u00a78- \u00a77" + fmt(p.downloads || 0) + " downloads",
+      tip: ["\u00a7f" + p.title, "\u00a77" + (p.description || ""), "\u00a78by " + p.author + " - " + fmt(p.downloads || 0) + " downloads"],
+      btn: { label: lab, w: V ? V.bw : 56, disabled: !fn, fn: fn, fid: "pb:" + id } });
+  }
+  function browseRefreshRow(id) {
+    var V = S.view; if (!V) return;
+    var old = V.L.col.querySelector('.row[data-k="r:' + id + '"]'), p = S.hits.filter(function (x) { return x.project_id === id; })[0];
+    if (!old || !p) return;
+    var r = browseRow(p); old.replaceWith(r); markSel();
+  }
+  function browseAppend(add) {
+    var V = S.view, fr = document.createDocumentFragment();
+    add.forEach(function (p) { var r = browseRow(p); fr.appendChild(r); V.L.keys.push("r:" + p.project_id); });
+    V.L.col.insertBefore(fr, V.tail);
+    browseTail(); markSel(); V.L.sync();
+    setTimeout(V.near, 30);
+  }
+  /* the end of the list: spinner while loading, retry on error, "that's all" at the end */
+  function browseTail() {
+    var V = S.view; if (!V) return;
+    var t = V.tail; t.textContent = "";
+    if (S.busy && S.more) t.appendChild(Spinner("Loading more"));
+    else if (S.err) { t.appendChild(T("\u00a7c" + S.err.slice(0, 80), "c wrap")); t.appendChild(Btn("Try again", function () { S.err = ""; search(true); }, { w: 100, fid: "retry2" })); }
+    else if (S.hits.length < S.total) t.appendChild(Btn("Load more", function () { search(true); }, { w: 100, fid: "more" }));
+    else if (S.hits.length) t.appendChild(T("\u00a78That's all " + S.hits.length + " " + VER + " pack" + (S.hits.length === 1 ? "" : "s") + ".", "c"));
+    if (V.info) V.info.setLabel(S.hits.length ? S.hits.length + " of " + fmt(S.total) : (S.busy ? "Searching..." : "Modrinth"));
   }
   function viewBrowse(s) {
-    if (!S.loaded && !S.busy) setTimeout(function () { search(0); }, 0);
-    var fld;
+    if (!S.loaded && !S.busy) setTimeout(function () { if (!S.loaded && !S.busy) search(false); }, 0);
+    var fld, V = { L: null, tail: null, info: null, bw: 56, near: null }; S.view = V;
+    var go = function () { clearTimeout(S.qT); var v = (fld ? fld.input.value : S.q).trim(); if (v !== S.q || !S.loaded || S.err) { S.q = v; search(false); } };
     toolbar(s.ext, [
-      { w: 200, min: 90, make: function (w) { fld = Field(S.q, "Search resource packs...", function (v) { S.q = v; }, { w: w, fid: "pq", max: 60, enter: function (v) { S.q = v.trim(); search(0); } }); return fld; } },
-      bspec("Search", function () { S.q = (fld ? fld.input.value : S.q).trim(); search(0); }, 56, { fid: "go", min: 44 }),
-      { w: 110, min: 80, make: function (w) { return Cycle("Sort", [["downloads", "Popular"], ["follows", "Followed"], ["updated", "Updated"], ["newest", "Newest"], ["relevance", "Best match"]], function () { return S.sort; }, function (v) { S.sort = v; search(0); }, { w: w, fid: "sort" }); } }
+      { w: 200, min: 90, make: function (w) { fld = Field(S.q, "Search " + VER + " resource packs...", function (v) { clearTimeout(S.qT); S.qT = setTimeout(go, 450); }, { w: w, fid: "pq", max: 60, enter: go }); return fld; } },
+      bspec("Search", go, 56, { fid: "go", min: 44 }),
+      { w: 110, min: 80, make: function (w) { return Cycle("Sort", [["downloads", "Popular"], ["follows", "Followed"], ["updated", "Updated"], ["newest", "Newest"], ["relevance", "Best match"]], function () { return S.sort; }, function (v) { S.sort = v; search(false); }, { w: w, fid: "sort" }); } }
     ], { maxW: Math.min(Wg - 8, 420) });
-    var L = List({ w: Wg, colW: Math.min(Wg - 20, 320), label: "Modrinth resource packs" }); s.bd.appendChild(L.el);
-    if (!hasPacks()) L.col.appendChild(Para(queue.length ? queue.length + " pack(s) ready. In the game press " + OPENBTN + " (Options > Resource Packs) once for each." : "Added packs go in when you press " + OPENBTN + " in Options > Resource Packs.", "A0A0A0"));
-    if (S.busy) L.col.appendChild(Spinner("Searching Modrinth"));
-    else if (S.err) { var e = h("div", "empty"); e.appendChild(T("\u00a7cCouldn't reach Modrinth.", "c")); e.appendChild(Btn("Try again", function () { search(S.page); }, { w: 100, fid: "retry" })); L.col.appendChild(e); }
-    else if (S.loaded && !S.hits.length) { var e2 = h("div", "empty"); e2.appendChild(T("No packs matched.", "c", "A0A0A0")); L.col.appendChild(e2); }
-    else {
-      var bw = L.colW >= 250 ? 56 : 48;
-      fillRows(L, S.hits.map(function (p) { return { key: "r:" + p.project_id, p: p }; }), function (it) {
-        var p = it.p, id = p.project_id, pf = packFor(p), busy = !!PK.dl[id], st, lab, fn;
-        if (busy) { st = "\u00a7bDownloading..."; lab = "..."; fn = null; }
-        else if (!pf) { st = "\u00a77Not added"; lab = "Add"; fn = function () { PK.dl[id] = 1; installPack(p, function () { delete PK.dl[id]; render(); }); render(); }; }
-        else if (!pf.live) { st = "\u00a7aAdded \u00a77- turn it on in Options > Resource Packs"; lab = "Added"; fn = null; }
-        else if (pf.p.enabled) { st = "\u00a7aEnabled"; lab = "Disable"; fn = function () { packOp("setEnabled", pf.p, false); }; }
-        else { st = "\u00a7eAdded"; lab = "Use"; fn = function () { packOp("setEnabled", pf.p, true); }; }
-        var ic = cdn(p.icon_url);
-        return Row({ key: it.key, icon: ic ? { url: ic } : { url: UI_BASE + "unknown_pack.png" }, name: p.title, desc: p.description, status: st + " \u00a78- \u00a77" + fmt(p.downloads || 0) + " downloads",
-          tip: ["\u00a7f" + p.title, "\u00a77" + (p.description || ""), "\u00a78by " + p.author + " - " + fmt(p.downloads || 0) + " downloads"],
-          btn: { label: lab, w: bw, disabled: !fn, fn: fn, fid: "pb:" + id } });
-      });
+    var L = List({ w: Wg, colW: Math.min(Wg - 20, 320), label: "Modrinth resource packs for " + VER }); s.bd.appendChild(L.el); V.L = L;
+    if (!hasPacks()) L.col.appendChild(Para(VER === "1.5.2" ? "Minecraft 1.5.2 uses old texture packs: Modrinth packs made for 1.6+ load but change little or nothing. Added packs go in when you press " + OPENBTN + " in Options > Texture Packs." : queue.length ? queue.length + " pack(s) ready. In the game press " + OPENBTN + " (Options > Resource Packs) once for each." : "Added packs go in when you press " + OPENBTN + " in Options > Resource Packs.", "A0A0A0"));
+    if (S.busy && !S.more) L.col.appendChild(Spinner(S.q ? "Searching Modrinth for \"" + S.q.slice(0, 24) + "\"" : "Loading " + VER + " packs from Modrinth"));
+    else if (S.err && !S.hits.length) { var e = h("div", "empty"); e.appendChild(T("\u00a7c" + S.err.slice(0, 80), "c wrap")); e.appendChild(Btn("Try again", function () { S.err = ""; search(false); }, { w: 100, fid: "retry" })); L.col.appendChild(e); }
+    else if (S.loaded && !S.hits.length) {
+      var e2 = h("div", "empty");
+      if (S.q) { e2.appendChild(T("No " + VER + " packs match \"" + S.q.slice(0, 30) + "\".", "c", "A0A0A0")); e2.appendChild(Btn("Clear search", function () { S.q = ""; search(false); }, { w: 100, fid: "clrq" })); }
+      else { e2.appendChild(T("Modrinth has no resource packs for Minecraft " + VER + ".", "c", "A0A0A0")); e2.appendChild(T("Use Add file... with a .zip you trust.", "c wrap", "808080")); }
+      L.col.appendChild(e2);
     }
-    var pages = Math.max(1, Math.ceil(S.total / S.per)), pg = S.page;
-    var pager = [bspec("<", function () { search(pg - 1); }, 24, { fid: "pprev", disabled: S.busy || pg <= 0, min: 20 }),
-      { w: 96, min: 60, make: function (w) { var b = Btn("Page " + (pg + 1) + " / " + pages, null, { w: w, fid: "pinfo", disabled: true }); return b; } },
-      bspec(">", function () { search(pg + 1); }, 24, { fid: "pnext", disabled: S.busy || pg >= pages - 1, min: 20 })];
-    var nav = [bspec("Installed packs", function () { PK.mode = "installed"; selKey = null; render(); }, 150, { fid: "inst", min: 70 }), doneSpec(150)];
-    if (compact()) toolbar(s.ft, pager.concat(nav)); else { toolbar(s.ft, pager); toolbar(s.ft, nav); }
+    else if (S.hits.length) {
+      V.bw = L.colW >= 250 ? 56 : 48;
+      var fr = document.createDocumentFragment();
+      S.hits.forEach(function (p) { fr.appendChild(browseRow(p)); L.keys.push("r:" + p.project_id); });
+      L.col.appendChild(fr);
+      V.tail = h("div", "empty"); V.tail.style.padding = "4em 0 6em"; L.col.appendChild(V.tail);
+      /* endless scroll: prefetch when less than ~2 screens are left below (also when the first page does not fill the list) */
+      V.near = function () {
+        var sc = L.sc; if (!browseLive() || S.view !== V || !sc.clientHeight) return;
+        if (!S.busy && !S.err && S.hits.length < S.total && sc.scrollHeight - sc.scrollTop - sc.clientHeight < Math.max(2 * sc.clientHeight, 300 * SC)) search(true);
+      };
+      L.onScroll = V.near;
+      setTimeout(V.near, 60);
+    }
+    var foot = [{ w: 110, min: 60, make: function (w) { V.info = Btn("Modrinth", null, { w: w, fid: "pinfo", disabled: true }); return V.info; } },
+      bspec("Installed packs", function () { PK.mode = "installed"; selKey = null; S.view = null; render(); }, 130, { fid: "inst", min: 70 }), doneSpec(130)];
+    toolbar(s.ft, foot);
+    if (V.tail) browseTail(); else if (V.info) V.info.setLabel(S.busy ? "Searching..." : "Modrinth");
   }
   function addFileDialog() {
     var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".zip,application/zip"; inp.multiple = true;
@@ -1807,15 +1919,26 @@
   /* Clipboard API first; inside the arcade's frame it can be blocked, so fall back to a hidden textarea +
      execCommand("copy") (allowed during a click), and finally select the code on screen for Ctrl+C. */
   function copyLegacy(text) {
-    var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", "");
-    ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; (document.body || document.documentElement).appendChild(ta);
-    var ok = false; try { ta.focus(); ta.select(); ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
+    /* the helper textarea lives INSIDE the hub's shadow root: focusing it does not blur the hub into the game page,
+       and the hub keeps keyboard focus afterwards (UIFIX: focus used to end up on <body>, so the next keys went to the game) */
+    var back = root.activeElement;
+    var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.setAttribute("aria-hidden", "true"); ta.tabIndex = -1;
+    ta.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;margin:0";
+    rootEl.appendChild(ta);
+    var ok = false; try { ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+    try { if (back && back.isConnected) back.focus({ preventScroll: true }); } catch (e) {}
+    return ok;
   }
+  /* selection helpers: ShadowRoot.getSelection exists only in Chromium; Firefox/Safari keep shadow-DOM selections in
+     window.getSelection() (FX) */
+  function docSel() { try { return (typeof root.getSelection === "function" && root.getSelection()) || window.getSelection(); } catch (e) { return null; } }
+  function selectText(el) { try { var r = document.createRange(); r.selectNodeContents(el); var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r); return true; } catch (e) { return false; } }
   function copy(text, okMsg, selEl) {
     var done = false;
     var fin = function (ok) {
       if (done) return; done = true;
-      if (!ok && selEl) { try { var r = document.createRange(); r.selectNodeContents(selEl); var sel = (selEl.getRootNode && selEl.getRootNode().getSelection) ? selEl.getRootNode().getSelection() : window.getSelection(); sel.removeAllRanges(); sel.addRange(r); } catch (e) {} }
+      if (!ok && selEl) selectText(selEl);
       toast(ok ? okMsg : "Your browser blocked copying. The code is selected: press Ctrl+C (Cmd+C on Mac).", !ok);
     };
     if (copyLegacy(text)) { fin(true); return; }
@@ -1834,7 +1957,10 @@
     var c = L.col, cwid = L.colW, code = makeCode();
     c.appendChild(Para("This code holds the mods of " + (ctx && ctx.screen && ctx.screen !== "main" ? "this world" : "your defaults") + " (" + resolveIds(shareWorldIds()).length + " world mod(s)), your client mods and resource packs. Friends who open the link are asked to add the same mods before they play.", "A0A0A0"));
     var bx = h("div", "box p"); var ct = T(code, "wrap sel", "55FFFF"); ct.style.wordBreak = "break-all"; bx.style.maxHeight = em(60); bx.style.overflowY = "auto"; bx.appendChild(ct); c.appendChild(bx);
+    ct.dataset.fid = "code"; ct.title = "Click to select the whole code";
     ct.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    /* a plain click selects the whole code (then Ctrl+C works everywhere); a drag still selects just a part (FX) */
+    ct.addEventListener("click", function (e) { e.stopPropagation(); var sl = docSel(); if (!sl || sl.isCollapsed || !String(sl)) selectText(ct); });
     var r1 = h("div", ""); toolbar(r1, [bspec("Copy invite link", function () { copy(inviteLink(), "Invite link copied. Share it with whoever is joining.", ct); }, 150, { fid: "sh1", min: 60 }), bspec("Copy code only", function () { copy(code, "Mod code copied.", ct); }, 150, { fid: "sh2", min: 60 })], { maxW: cwid, outer: cwid });
     r1.style.marginBottom = "8em"; c.appendChild(r1);
     c.appendChild(Para("LAN worlds: the host's world mods only exist in the host's game. Anyone joining over LAN should add the same world mods (use this code) and restart once, otherwise modded blocks and items won't show up for them.", "808080"));
@@ -1964,7 +2090,11 @@
   function mount() {
     if (!document.body) return setTimeout(mount, 50);
     document.body.appendChild(host);
-    CLIENT_MODS.forEach(function (m) { if (store.on[m.id] && !hasClient()) { try { cleanups[m.id] = m.start() || null; } catch (e) {} } });
+    /* built-in fallback client mods only when client-mods.js is not on the page. (UIFIX) On /1.12.2/ this script is not
+       deferred but client-mods.js is, so window.achClient did not exist yet here and BOTH ran (doubled HUD, an extra
+       rAF loop every frame). Decide after the deferred scripts have run. */
+    var startFallback = function () { CLIENT_MODS.forEach(function (m) { if (store.on[m.id] && !hasClient() && !cleanups[m.id]) { try { cleanups[m.id] = m.start() || null; } catch (e) {} } }); applyFx(); };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(startFallback, 0); }); else setTimeout(startFallback, 0);
     applyFx(); layout();
     catalog().then(function () {
       var code = new URLSearchParams(location.search).get("mods");
@@ -1974,19 +2104,34 @@
       }
       render();
     });
-    try { if (window.achPacks && window.achPacks.onChange) window.achPacks.onChange(function () { if (open) schedule(); }); if (window.achPacks && window.achPacks.ready) Promise.resolve(window.achPacks.ready()).then(function () { if (open) schedule(); }, function () {}); } catch (e) {}
+    /* pack change events are subscribed only while the hub is open (packsWatch): rp-bridge polls storage while anyone listens */
+    try { if (window.achPacks && window.achPacks.ready) Promise.resolve(window.achPacks.ready()).then(function () { if (open) schedule(); }, function () {}); } catch (e) {}
     try { if (window.achClient && window.achClient.onChange) window.achClient.onChange(function () { if (open && !selfSet && !uiDrag) { var t = topScreen(); if (t && t !== hubScr && t.refresh) t.refresh(); else schedule(); } }); } catch (e) {}
   }
   mount();
   document.addEventListener("pointerlockchange", function () { applyFx(); drawLaunchSoon(); });
-  setInterval(function () {
+  /* (UIFIX) was setInterval(500 ms) forever: re-append the host, redraw the launcher, rewrite the canvas styles.
+     Now event-driven: a MutationObserver on <body>'s direct children (the game wipes <body> while it boots and may
+     append its own nodes later) + pointerlockchange/resize. Idle cost when nothing changes: zero. */
+  var keepT = 0;
+  function keepOnTop() {
+    keepT = 0;
+    var b = document.body; if (!b) return;
+    if (!host.isConnected) b.appendChild(host);
     /* stay on top of whatever the game appends, but never move the host while a screen is open
-       (moving a node restarts its animations and resets inner scroll positions) */
-    if (document.body && (!host.isConnected || (!stack.length && document.body.lastElementChild !== host && document.body.lastElementChild !== hud))) document.body.appendChild(host);
-    if (hud && !hud.isConnected && document.body) document.body.appendChild(hud);
+       (moving a node restarts its animations, resets inner scroll positions and blurs a focused field) */
+    else if (!stack.length && b.lastElementChild !== host && b.lastElementChild !== hud) b.appendChild(host);
+    if (hud && !hud.isConnected) b.appendChild(hud);
     drawLaunchSoon();
-    applyFx();
-  }, 500);
+  }
+  function watchBody() {
+    if (!document.body) return setTimeout(watchBody, 100);
+    try { new MutationObserver(function () { if (!keepT) keepT = setTimeout(keepOnTop, 50); }).observe(document.body, { childList: true }); } catch (e) {}
+    keepOnTop();
+  }
+  watchBody();
+  /* safety net for a replaced <body> (cheap: two property reads every 5 s) */
+  setInterval(function () { if (!host.isConnected || (hud && !hud.isConnected)) keepOnTop(); }, 5000);
 
   window.achMods = {
     catalog: catalog,

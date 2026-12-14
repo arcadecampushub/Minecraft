@@ -2,8 +2,9 @@
  * rp-bridge.js  -  window.achPacks
  * Installs / enables / disables / removes resource packs straight in the Eaglercraft game's OWN pack storage
  * (the same IndexedDB records + localStorage options the game's "Resource Packs" screen reads), so nothing has to
- * be clicked inside the game.  No external libs.  Works for the EaglercraftX 1.8.8 client (modded, with ModAPI)
- * and the stock 1.12.2 WASM-GC client.   See TRACK-RP.md for the storage format + limitations.
+ * be clicked inside the game.  No external libs.  Works for the EaglercraftX 1.8.8 client (modded, with ModAPI),
+ * our EaglerForge 1.12.2-fixed build (ModAPI: live apply, UIFIX) and the stock 1.12.2 WASM-GC client (storage only:
+ * applies on the next start).   See TRACK-RP.md for the storage format + limitations.
  *
  *   achPacks.ready()                      -> Promise<{version, canWrite, live, db, optionsKey}>
  *   achPacks.list()                       -> Promise<[{name,id,size,enabled,applied,order,description,format,compatible,icon,timestamp}]>   applied=false: enabled/disabled in storage but the running game has not loaded that yet (needs reload)
@@ -156,7 +157,7 @@
   var liveSel = null;            // {enabled:[], incompat:[]} as the running game has loaded it
   var guardOn = false, selfWrite = false;
   function installGuard() {
-    if (guardOn || VER === "1.8.8") return;   // 1.8.8 has a live link (ModAPI) -> the game's memory is updated instead
+    if (guardOn || liveKind()) return;   // a live link (ModAPI: 1.8.8, 1.12.2-fixed) updates the game's memory instead
     guardOn = true;
     var orig = Storage.prototype.setItem, key = lsKey();
     Storage.prototype.setItem = function (k, v) {
@@ -339,7 +340,7 @@
         var out = infos.map(function (p) {
           var i = sel.enabled.indexOf(p.id);
           p.enabled = i >= 0;
-          p.applied = (VER === "1.8.8" && modApiLive()) || !liveSel || ((liveSel.enabled.indexOf(p.id) >= 0) === p.enabled);   // false = stored but the running game has not loaded it yet
+          p.applied = !!liveKind() || !liveSel || ((liveSel.enabled.indexOf(p.id) >= 0) === p.enabled);   // false = stored but the running game has not loaded it yet
           p.order = i >= 0 ? sel.enabled.length - 1 - i : -1;   // 0 = top of the game's "Selected" list (highest priority)
           return p;
         });
@@ -447,7 +448,7 @@
         return { enabled: en, incompat: inc };
       }).then(function () {
         fire("enabled");
-        var res = { name: p.name, id: p.id, enabled: !!on, applied: false, needsReload: !(VER === "1.8.8" && modApiLive()) };
+        var res = { name: p.name, id: p.id, enabled: !!on, applied: false, needsReload: !liveKind() };
         if (o.refresh === false) return res;
         return refreshGame({ apply: true, reload: o.reload }).then(function (r) { res.applied = !!r.applied; res.needsReload = !!r.needsReload; res.refresh = r; return res; });
       });
@@ -486,7 +487,7 @@
         return setSel(function (s) { return { enabled: s.enabled.filter(function (x) { return x !== p.id; }), incompat: s.incompat.filter(function (x) { return x !== p.id; }) }; });
       }).then(function () {
         fire("remove");
-        var live = VER === "1.8.8" && modApiLive();
+        var live = !!liveKind();
         // a pack that was ENABLED in a running game without a live link stays selected in the game's memory until it reloads
         var nr = !!p.enabled && !live;
         if (o.refresh === false) return { name: p.name, id: p.id, needsReload: nr };
@@ -500,6 +501,19 @@
   // (ModAPI "frame" event) because the game's filesystem reads are green-thread @Async calls.
   function modApiLive() {
     try { var m = window.ModAPI; return !!(m && m.mcinstance && m.mcinstance.$gameSettings && m.mcinstance.$mcResourcePackRepository && m.addEventListener); } catch (e) { return false; }
+  }
+  /* which live link to the running game exists: "188" (EaglerForge 1.8.8: repository.reconstruct), "112" (our EaglerForge
+     1.12.2-fixed build: no reconstruct, the selected list is rebuilt here from gameSettings like vanilla 1.12 does), or null
+     (stock 1.12.2 WASM / 1.5.2: storage only, the change applies on the next start). */
+  function liveKind() {
+    if (!modApiLive()) return null;
+    try {
+      var mc = ModAPI.mcinstance, rp = mc.$mcResourcePackRepository;
+      if (VER === "1.8.8" && typeof rp.$reconstruct === "function") return "188";
+      if (VER === "1.12.2" && typeof rp.$updateRepositoryEntriesAll === "function" && rp.$repositoryEntries && rp.$repositoryEntriesAll &&
+        typeof mc.$gameSettings.$loadOptions === "function" && typeof ModAPI.promisify === "function" && ModAPI.util && typeof ModAPI.util.ustr === "function") return "112";
+    } catch (e) {}
+    return null;
   }
   // ModAPI.promisify() starts a TeaVM green thread (the only way JS can call Java methods that do async IndexedDB reads).
   function runOnJavaThread(fn, timeoutMs) {
@@ -528,6 +542,33 @@
       return screenName;
     });
   }
+  // 1.12.2-fixed (EaglerForge 1.12): gameSettings.loadOptions -> rescan -> rebuild the selected entries in settings order
+  // (vanilla 1.12 does this in the ResourcePackRepository constructor) -> scheduleResourcesRefresh.
+  function liveApply112(apply) {
+    var mc = ModAPI.mcinstance, rp = mc.$mcResourcePackRepository, scr = mc.$currentScreen;
+    var screenName = scr && scr.constructor && scr.constructor.name;
+    var onRP = /GuiScreenResourcePacks/.test(String(screenName || ""));
+    var p = Promise.resolve();
+    if (apply) p = p.then(function () { return runOnJavaThread(function () { mc.$gameSettings.$loadOptions(); }); });
+    p = p.then(function () { return runOnJavaThread(function () { rp.$updateRepositoryEntriesAll(); }); });
+    if (apply) p = p.then(function () {
+      var ustr = ModAPI.util.ustr, gs = mc.$gameSettings, L = gs.$resourcePacks, IL = gs.$incompatibleResourcePacks, all = rp.$repositoryEntriesAll, cur = rp.$repositoryEntries;
+      var names = [], inc = {}, i, j;
+      for (i = 0; i < L.$size(); i++) names.push(String(ustr(L.$get(i))));
+      try { for (i = 0; i < IL.$size(); i++) inc[String(ustr(IL.$get(i)))] = 1; } catch (e) {}
+      var picked = [];
+      for (i = 0; i < names.length; i++) for (j = 0; j < all.$size(); j++) {
+        var e = all.$get(j);
+        if (String(ustr(e.$getResourcePackName())) === names[i]) { var fmt = 3; try { fmt = e.$getPackFormat(); } catch (x) {} if (fmt === 3 || inc[names[i]]) picked.push(e); break; }
+      }
+      cur.$clear(); picked.forEach(function (e) { cur.$add(e); });
+    });
+    if (onRP) p = p.then(function () { return runOnJavaThread(function () { ModAPI.mcinstance.$currentScreen.$initGui(); }); }).catch(function () {});
+    return p.then(function () {
+      if (apply) { try { ModAPI.mcinstance.$scheduleResourcesRefresh(); } catch (e) {} }
+      return getSel().then(function (s) { liveSel = s; return screenName; });
+    });
+  }
   // stock 1.12.2 (no ModAPI): the Resource Packs screen rebuilds its lists in initGui(), which the game calls on a window resize.
   function nudgeResize() {
     var done = false;
@@ -551,9 +592,10 @@
       return Promise.resolve().then(function () { return window.achPacksHook.refresh(apply); }).then(function () { return { method: "hook", applied: apply, rescanned: true, needsReload: false }; },
         function (e) { return { method: "hook-failed", applied: false, rescanned: false, needsReload: true, error: String(e && e.message || e) }; });
     }
-    if (modApiLive() && VER === "1.8.8") {
+    var lk = liveKind();
+    if (lk) {
       // serialise JS-side calls (the texture reload the game then performs takes seconds; avoid starting a new one on top of it from the UI)
-      var q = refreshQ.then(function () { return liveApply188(apply); });
+      var q = refreshQ.then(function () { return lk === "188" ? liveApply188(apply) : liveApply112(apply); });
       refreshQ = q.then(function () {}, function () {});
       return q.then(function () { return { method: "modapi", applied: apply, rescanned: true, needsReload: false }; }, function (e) {
         return { method: "modapi-failed", applied: false, rescanned: false, needsReload: true, error: String(e && e.message || e) };
@@ -617,7 +659,7 @@
       return wait().then(function (n) {
         return openDb(true).then(function () { return getSel(); }).then(function (sel) {
           liveSel = sel; installGuard();
-          return { version: VER, canWrite: true, live: (modApiLive() && VER === "1.8.8") || !!window.achPacksHook, db: n, optionsKey: lsKey() }; });
+          return { version: VER, canWrite: true, live: !!liveKind() || !!window.achPacksHook, db: n, optionsKey: lsKey() }; });
       }).catch(function (e) { readyP = null; return { version: VER, canWrite: false, live: false, reason: String(e && e.message || e) }; });
     })();
     return readyP;

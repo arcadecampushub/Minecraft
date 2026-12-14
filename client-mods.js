@@ -170,9 +170,13 @@
   /* ---------------------------------------------------------------- runtime: tickers, frame loop, hotkeys */
   var frames = 0, TICKS = [], RAFS = [];
   var IV = null;
-  function ticker(fn, hz) { var t = { fn: fn, per: 1000 / hz, last: 0 }; TICKS.push(t); return function () { var i = TICKS.indexOf(t); if (i >= 0) TICKS.splice(i, 1); }; }
-  function rafFn(fn) { RAFS.push(fn); return function () { var i = RAFS.indexOf(fn); if (i >= 0) RAFS.splice(i, 1); }; }
+  /* (FX) the 20 Hz ticker and the frame loop only run while some mod uses them (they used to wake the page 80+ times a
+     second forever, even with every client mod off) */
+  function ticker(fn, hz) { var t = { fn: fn, per: 1000 / hz, last: 0 }; TICKS.push(t); if (!IV && booted) IV = setInterval(runTicks, 50); return function () { var i = TICKS.indexOf(t); if (i >= 0) TICKS.splice(i, 1); }; }
+  function rafFn(fn) { RAFS.push(fn); if (!rafOn && booted) { rafOn = true; rawRaf(frameLoop); } return function () { var i = RAFS.indexOf(fn); if (i >= 0) RAFS.splice(i, 1); }; }
+  var rafOn = false, booted = false;
   function runTicks() {
+    if (!TICKS.length) { clearInterval(IV); IV = null; return; }
     var n = NOW();
     for (var i = 0; i < TICKS.length; i++) {
       var t = TICKS[i];
@@ -182,6 +186,7 @@
   var rawRaf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : function (f) { return setTimeout(function () { f(NOW()); }, 16); };
   function frameLoop(t) {
     frames++;
+    if (!RAFS.length) { rafOn = false; return; }
     for (var i = 0; i < RAFS.length; i++) { try { RAFS[i](t); } catch (e) {} }
     rawRaf(frameLoop);
   }
@@ -504,6 +509,8 @@
     if (n - FP.t >= 450) { FP.v = Math.round((frames - FP.f) * 1000 / (n - FP.t)); FP.t = n; FP.f = frames; }
     return getOpt("fps", "prefix") + FP.v;
   }, "FPS: 60", [O("prefix", "Label", "text", "FPS: ")]);
+  /* the FPS counter counts frames of the shared frame loop, which only runs while someone needs it (FX) */
+  (function () { var m = BY.fps, s0 = m.start; m.start = function (mm) { R(mm, function () {}); return s0(mm); }; })();
 
   /* CPS */
   widget("cps", "CPS Counter", "Clicks per second (left | right).", "any", { anchor: "tl", x: 1, y: 5 }, 8, function () {
@@ -1289,7 +1296,9 @@
 
   function init() {
     migrate(); installKeys(); installTrackers();
-    rawRaf(frameLoop); IV = setInterval(runTicks, 50);
+    booted = true;
+    if (RAFS.length && !rafOn) { rafOn = true; rawRaf(frameLoop); }
+    if (TICKS.length && !IV) IV = setInterval(runTicks, 50);
     setInterval(function () {
       supervise();
       var need = !HUD.host() || !HUD.host().isConnected;

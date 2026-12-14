@@ -16,7 +16,7 @@
 (function M3PresetsMod() {
   try {
     ModAPI.meta.title("World Presets");
-    ModAPI.meta.version("1.0.0");
+    ModAPI.meta.version("1.1.0");
     ModAPI.meta.description("Skyblock and OneBlock worlds (use the Presets... button on the Create World screen)");
     ModAPI.meta.credits("By Arcade Campus");
   } catch (e) { }
@@ -70,9 +70,22 @@
       try { console.error("[m3-presets] " + where, e); } catch (x) { }
       if (errShown++ < 3) players().forEach(function (p) { say(p, "\u00a7c[Presets] " + where + " failed: " + String(e && e.message || e).slice(0, 120)); });
     }
-    function cmd(c) { try { (IS112 ? ModAPI.server.getCommandManager() : ModAPI.server.commandManager).executeCommand(ModAPI.server.getRef(), str(c)); } catch (e) { console.error("[m3-presets] command failed: " + c, e); } }
     // 1.12: GameRules.hasRule is dead-code-eliminated by TeaVM; getString returns "" for an unknown rule
-    function rule(W, k) { try { var gr = W.getGameRules(); if (IS112) { var v = js(gr.getString(str(k))); return v === "" ? null : v; } if (!gr.hasRule(str(k))) return null; return js(gr.getString(str(k))); } catch (e) { return null; } }
+    // GameRules.hasRule (and getString on 1.8.8) are inlined away by TeaVM -> read the rule map (TreeMap<String, Value>) directly.
+    // (Before: on 1.8.8 rule() threw and returned null, so "achsPresetBuilt" was never seen and the island was rebuilt on every load.)
+    function rule(W, k) {
+      try {
+        var gr = W.getGameRules(), g = gr.getRef ? gr.getRef() : gr;
+        var mk = Object.keys(g).find(function (x) { return /^\$(theGameRules|rules)\d*$/.test(x); });
+        if (mk) {
+          var v = U.wrap(g[mk]).get(str(k)); v = v && v.getRef ? v.getRef() : v;
+          if (!v) return null;
+          var vk = Object.keys(v).find(function (x) { return /^\$valueString\d*$/.test(x); });
+          if (vk) return U.ustr(v[vk]);
+        }
+        var s = js(gr.getString(str(k))); return s === "" ? null : s;
+      } catch (e) { return null; }
+    }
     function setRule(W, k, v) { try { W.getGameRules().setOrCreateGameRule(str(k), str(String(v))); } catch (e) { console.error("[m3-presets] rule", k, e); } }
     var ISc = null;
     function stack(name, count, meta) {
@@ -108,12 +121,16 @@
         loot: [["ender_pearl", 3], ["diamond", 3], ["emerald", 2], ["experience_bottle", 8]], mobs: ["Enderman"] }
     ];
     var MOB112 = { Pig: "pig", Cow: "cow", Chicken: "chicken", Sheep: "sheep", Zombie: "zombie", Skeleton: "skeleton", Spider: "spider", Slime: "slime", Creeper: "creeper", Witch: "witch", PigZombie: "zombie_pigman", Blaze: "blaze", LavaSlime: "magma_cube", Enderman: "enderman" };
-    // 1.12: the server can not run commands as itself (MinecraftServer.canCommandSenderUseCommand is dead-code-eliminated) -> spawn directly
-    function summon112(W, name, x, y, z) {
+    // The integrated server can not run commands as itself on either version (MinecraftServer.canCommandSenderUseCommand is
+    // dead-code-eliminated by TeaVM; "summon" via the command manager threw on 1.8.8 too) -> create + spawn the entity directly.
+    function summon(W, name, x, y, z) {
       try {
-        var EL = ModAPI.reflect.getClassById("net.minecraft.entity.EntityList"), RL = ModAPI.reflect.getClassById("net.minecraft.util.ResourceLocation").constructors.find(function (c) { return c.length === 1; });
-        var e = EL.staticMethods.createEntityByIDFromName.method(RL(str(name)), W.getRef());
-        if (!e) return;
+        var EL = ModAPI.reflect.getClassById("net.minecraft.entity.EntityList"), e;
+        if (IS112) {
+          var RL = ModAPI.reflect.getClassById("net.minecraft.util.ResourceLocation").constructors.find(function (c) { return c.length === 1; });
+          e = EL.staticMethods.createEntityByIDFromName.method(RL(str(MOB112[name] || name.toLowerCase())), W.getRef());
+        } else e = EL.staticMethods.createEntityByName.method(str(name), W.getRef());
+        if (!e) { console.warn("[m3-presets] unknown mob " + name); return; }
         e.$setLocationAndAngles(x, y, z, Math.random() * 360, 0);
         W.getRef().$spawnEntityInWorld(e);
       } catch (er) { console.error("[m3-presets] summon " + name, er); }
@@ -206,6 +223,7 @@
     }
     function oneblock_tick(W) {
       var P = ctx.pos; if (!P) return;
+      if (!W.isBlockLoaded(bp(P[0], P[1], P[2]))) return; // never read blocks of an unloaded chunk (hangs the worker)
       if (idAt(W, P[0], P[1], P[2]) !== 0) return;
       ctx.count++;
       var k = phaseOf(ctx.count), ph = PHASES[k], nm = pick(ph).split(":"), id = ID[nm[0]], meta = nm[1] ? +nm[1] : 0;
@@ -217,10 +235,12 @@
         if (Math.floor(p.posX) === P[0] && Math.floor(p.posZ) === P[2] && p.posY >= P[1] - 1 && p.posY < P[1] + 1) { try { p.setPositionAndUpdate(p.posX, P[1] + 1.01, p.posZ); } catch (e) { } }
         if (ctx.count === ph.lo && k > 0) say(p, "\u00a76\u00a7lPhase " + (k + 1) + ": " + ph.name + "\u00a7r \u00a77(" + ctx.count + " blocks)");
       });
-      if (ctx.count % 10 === 0 && ph.mobs.length) { var mob = ph.mobs[Math.floor(Math.random() * ph.mobs.length)]; if (IS112) summon112(W, MOB112[mob] || mob.toLowerCase(), P[0] + 0.5, P[1] + 1, P[2] + 0.5); else cmd("summon " + mob + " " + (P[0] + 0.5) + " " + (P[1] + 1) + " " + (P[2] + 0.5)); }
+      if (ctx.count % 10 === 0 && ph.mobs.length) { var mob = ph.mobs[Math.floor(Math.random() * ph.mobs.length)]; summon(W, mob, P[0] + 0.5, P[1] + 1, P[2] + 0.5); }
     }
     ModAPI.addEventListener("tick", function () {
       tickN++;
+      // ordinary (non-preset) world: nothing to do, only re-check once a second whether another world was opened
+      if (ctx && !ctx.type && tickN % 20) return;
       try {
         var W = world0(); if (!W) return;
         if (!ctx || ctx.ref !== W.getRef()) ctx = init(W);

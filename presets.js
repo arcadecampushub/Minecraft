@@ -548,7 +548,8 @@
     // once screen detection works on this client, only show it on the title screen / world list
     var where = lastDet ? (lastDet.screen === "title" || lastDet.screen === "worlds") : !everDet;
     var show = !document.pointerLockElement && !cur && gameStarted() && !nat.shown && where;
-    fab.style.display = show ? "block" : "none";
+    var disp = show ? "block" : "none";
+    if (fab.style.display !== disp) fab.style.display = disp;
   }
   function gameStarted() { var c = gameCanvas(); return !!(c && c.width > 50); }
   function gameCanvas() {
@@ -562,8 +563,8 @@
     fab.style.right = "10px"; fab.style.bottom = "56px";   // just above the Mods hub button (bottom-right); the top corners hold game text
     fab.addEventListener("click", function () { open({}); });
     r.appendChild(fab);
-    document.addEventListener("pointerlockchange", setFabVisible);
-    setInterval(setFabVisible, 1000); setFabVisible();
+    document.addEventListener("pointerlockchange", function () { setFabVisible(); arm(2500); });
+    setFabVisible();
   }
 
   /* ================================================================== screen detection (non-1.8.8)
@@ -729,9 +730,37 @@
     list: function () { return PRESETS.map(function (p) { var s = supported(p.id); return { id: p.id, name: p.name, desc: p.desc, available: s.ok, why: s.why || "" }; }); },
     open: open, create: create, buildWorld: buildWorld, writeWorld: writeWorld, detect: function () { return detect(); }, phases: OB_PHASES
   };
+  /* (UIFIX) Screen detection used to run every 700 ms forever on 1.12.2 / 1.5.2: each run copied the WHOLE game frame
+     from the GPU into a 2D canvas and read it back (getImageData of e.g. 1920x1080x4 = 8 MB), which stalls the GPU
+     pipeline and costs several ms of main-thread time per run, even while the player just sat in a menu.
+     The menu screen only changes after input (click/key/resize/pointer-lock change), after the game rebuilds <body>,
+     or while an autoload is running. So the scan is now ARMED by those events and runs for a few seconds after them;
+     an idle player costs nothing. */
+  var armUntil = 0, loopT = 0;
+  function arm(ms) {
+    if (NATIVE) return;
+    armUntil = Math.max(armUntil, Date.now() + (ms || 3000));
+    if (!loopT) loopT = setTimeout(tickLoop, 200);
+  }
+  function tickLoop() {
+    loopT = 0;
+    loop();
+    if (auto || Date.now() < armUntil) loopT = setTimeout(tickLoop, 700);
+  }
+  function armOnInput() {
+    var a = function () { if (!document.pointerLockElement) arm(3000); };
+    ["pointerup", "keyup", "touchend"].forEach(function (ev) { window.addEventListener(ev, a, { capture: true, passive: true }); });
+    window.addEventListener("resize", function () { arm(2000); }, { passive: true });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) arm(2000); });
+    function watchBody() {
+      if (!document.body) return setTimeout(watchBody, 100);
+      try { new MutationObserver(function () { arm(1500); }).observe(document.body, { childList: true }); } catch (e) {}
+    }
+    watchBody();
+  }
   function start() {
     ui();
-    if (!NATIVE) { installFab(); setInterval(loop, 700); }
+    if (!NATIVE) { installFab(); armOnInput(); arm(20000); }
     if (auto) toast("Opening \"" + auto.display + "\"...");
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

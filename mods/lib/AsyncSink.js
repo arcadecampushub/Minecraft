@@ -53,6 +53,19 @@ ModAPI.meta.credits("By ZXMushroom63");
         AsyncSink.FSOverride = new Set();
         AsyncSink.MIDDLEWARE = [];
 
+        // Arcade (stage6) performance fix: AsyncSinkLib is an in-memory pack (setFile), but the game asks it first for EVERY resource
+        // (each vanilla model, blockstate, texture, sound ...). Each miss was an async IndexedDB request: a resource reload took minutes
+        // and sounds played in game could stall the game loop. Answer misses under the pack folder from memory; only pack.mcmeta and
+        // pack.png (written to IndexedDB by assureAsyncSinkResources) still go to IndexedDB.
+        AsyncSink.fastMiss = true;
+        AsyncSink.MIDDLEWARE.push(function asyncSinkLibFastMiss(ev) {
+            if (!AsyncSink.fastMiss || typeof ev.file !== "string" || ev.file.indexOf("resourcepacks/AsyncSinkLib/") !== 0) return;
+            var rest = ev.file.slice(27);
+            if (rest === "pack.mcmeta" || rest === "pack.png") return;
+            if (ev.method === "exists") { ev.shim = true; ev.shimOutput = false; }
+            else if (ev.method === "read") { ev.shim = true; ev.shimOutput = null; }
+        });
+
         //takes in a ResourceLocation and removes cached data. Use to only reload a specific texture if you know where it is stored.
         AsyncSink.clearResourcePointer = function clearResourcePointer(resourceLocation) {
             if (!resourceLocation) {
