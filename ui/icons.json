@@ -63,6 +63,8 @@
   "m6-itemclear": "ui:icons-gemini/m6-itemclear.png",
   "m6-fun": "ui:icons-gemini/m6-fun.png",
   "m6-rename": "ui:icons-gemini/m6-rename.png",
-  "m6-launchpads": "ui:icons-gemini/m6-launchpads.png"
+  "m6-launchpads": "ui:icons-gemini/m6-launchpads.png",
+  "m5-backpacks": "ui:icons-gemini/m5-backpacks.png",
+  "m5-waystones": "ui:icons-gemini/m5-waystones.png"
  }
 }

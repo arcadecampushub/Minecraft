@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Converter - Minecraft</title>
+<meta name="description" content="Move your saved Minecraft worlds between Eaglercraft 1.8.8, 1.12.2 and 1.5.2: blocks, chests, signs, mobs, your inventory and Arcade mod blocks. Export and import worlds as .zip.">
+<link rel="stylesheet" href="world-converter.css">
+</head>
+<body>
+<div class="bg"></div>
+<main class="wrap" id="app">
+  <header class="top">
+    <h1 class="t title">World Converter</h1>
+    <p class="t sub">Copy a world to another Minecraft version. Your original world is never changed.</p>
+  </header>
+
+  <section class="panel" id="from">
+    <div class="head"><span class="t step">1</span><h2 class="t">Pick a world</h2></div>
+    <div class="tabs" id="srcTabs" role="tablist" aria-label="Version the world comes from"></div>
+    <p class="t dim wrap small" id="srcNote"></p>
+    <div class="list" id="worldList" role="listbox" aria-label="Worlds"></div>
+    <div class="upload" id="uploadBox" hidden>
+      <p class="t wrap">Pick a world file: a <b>.zip</b> made with Export below (or any Java Edition world .zip, Minecraft 1.2 to 1.12.2), or an <b>.epk</b> from the game's own Backup / Export button.</p>
+      <label class="b wide" id="pickLabel"><input type="file" id="fileIn" accept=".zip,.epk,application/zip,application/octet-stream"><span class="lb t">Choose file...</span></label>
+      <p class="t msg" id="uploadMsg"></p>
+    </div>
+    <div class="exp" id="exportBox">
+      <div class="row">
+        <button class="b wide" id="exportBtn" type="button" disabled><span class="lb t">Export .zip</span></button>
+      </div>
+      <label class="chk"><input type="checkbox" id="optVanilla"><span class="t">Vanilla blocks only (for Minecraft Java Edition: mod blocks become the closest vanilla block)</span></label>
+      <p class="t dim wrap small">The .zip is a normal Java Edition world folder (Anvil regions). Import it here on another device or site to get the world back, mods included.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="to">
+    <div class="head"><span class="t step">2</span><h2 class="t">Convert to</h2></div>
+    <div class="tabs" id="dstTabs" role="tablist" aria-label="Version to convert to"></div>
+    <p class="t dim wrap" id="dstNote"></p>
+    <label class="t lab" for="nameIn">New world name</label>
+    <input type="text" id="nameIn" maxlength="60" autocomplete="off" spellcheck="false">
+    <p class="t msg err small" id="nameMsg" role="alert"></p>
+    <div class="opts">
+      <label class="chk" id="optModsRow"><input type="checkbox" id="optMods" checked><span class="t">Use Arcade mod blocks for blocks 1.8.8 does not have (concrete)</span></label>
+      <label class="chk"><input type="checkbox" id="optEpk"><span class="t">Also download it as a game backup file (.epk)</span></label>
+    </div>
+  </section>
+
+  <section class="panel" id="go">
+    <div class="row"><button class="b big" id="convertBtn" type="button" disabled><span class="lb t">Convert</span></button></div>
+    <div class="bar" id="bar" hidden><div class="fill" id="barFill"></div></div>
+    <p class="t msg c" id="status" role="status" aria-live="polite"></p>
+    <div id="result" hidden></div>
+  </section>
+
+  <footer class="foot">
+    <p class="t dim wrap">Close the game tab before converting into it. Everything happens in this browser; nothing is uploaded.</p>
+  </footer>
+</main>
+<script src="world-converter-data.js"></script>
+<script src="world-converter-core.js"></script>
+<script src="world-converter.js"></script>
+</body>
+</html>

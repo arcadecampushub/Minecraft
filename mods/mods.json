@@ -1033,6 +1033,38 @@
     "1.8.8",
     "1.12.2"
    ]
+  },
+  {
+   "id": "m5-backpacks",
+   "name": "Backpacks",
+   "description": "Leather (9 slots), Iron (18) and Diamond (27) Backpacks: right-click opens a chest-style inventory. The contents are saved inside the item, so they survive Save & Quit, dropping, chests, death drops and other players picking them up; a backpack never fits into a backpack and the open one cannot be moved or thrown. Upgrade keeps the contents: Leather + 4 iron ingots = Iron, Iron + 4 diamonds = Diamond. Dye them like leather armor. Recipe: 7 leather + string + chest. /backpack shows info.",
+   "version": "1.0.0",
+   "kind": "items",
+   "file": "mods/m5-backpacks.js",
+   "needs": [],
+   "icon": "B",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
+  },
+  {
+   "id": "m5-waystones",
+   "name": "Waystones",
+   "description": "Place a Waystone (name it on an anvil or with /waystone name), right-click it to discover it and open a travel menu of every waystone you know, in all dimensions. A trip costs 1-3 XP levels in survival (free in creative) with a 10 s cooldown; the Warp Scroll opens the menu anywhere and is used up instead. Breaking a waystone with a pickaxe keeps its name. Everything is saved in the world itself. Recipes: 5 stone bricks + ender pearl + 3 obsidian (Waystone); 2 paper + ender pearl + redstone (2 Warp Scrolls). /waystone list|name|forget|config.",
+   "version": "1.0.0",
+   "kind": "blocks",
+   "file": "mods/m5-waystones.js",
+   "needs": [],
+   "icon": "W",
+   "affectsWorld": true,
+   "author": "Arcade Campus",
+   "versions": [
+    "1.8.8",
+    "1.12.2"
+   ]
   }
  ]
 }

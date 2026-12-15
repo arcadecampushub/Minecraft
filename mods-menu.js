@@ -1963,6 +1963,15 @@
     ct.addEventListener("click", function (e) { e.stopPropagation(); var sl = docSel(); if (!sl || sl.isCollapsed || !String(sl)) selectText(ct); });
     var r1 = h("div", ""); toolbar(r1, [bspec("Copy invite link", function () { copy(inviteLink(), "Invite link copied. Share it with whoever is joining.", ct); }, 150, { fid: "sh1", min: 60 }), bspec("Copy code only", function () { copy(code, "Mod code copied.", ct); }, 150, { fid: "sh2", min: 60 })], { maxW: cwid, outer: cwid });
     r1.style.marginBottom = "8em"; c.appendChild(r1);
+    /* World Converter (stage7 TRACK-WORLDCONV): move/convert worlds between 1.8.8, 1.12.2 and 1.5.2, export/import .zip */
+    c.appendChild(Para("Worlds: copy a world to another Minecraft version (1.8.8, 1.12.2, 1.5.2) or export it as a .zip for another device.", "A0A0A0"));
+    var rw = h("div", ""); toolbar(rw, [bspec("Convert worlds", function () {
+      var from = VER === "1.8.8" ? "188" : VER === "1.5.2" ? "152" : "112";
+      var u = new URL("../tools/world-converter.html?from=" + from, location.href).href;
+      var w = null; try { w = window.open(u, "_blank"); if (w) w.opener = null; } catch (e) {}
+      if (!w) toast("Open " + u + " in a new tab to convert worlds.");
+    }, 150, { fid: "wconv", min: 80 })], { maxW: cwid, outer: cwid });
+    rw.style.marginBottom = "8em"; c.appendChild(rw);
     c.appendChild(Para("LAN worlds: the host's world mods only exist in the host's game. Anyone joining over LAN should add the same world mods (use this code) and restart once, otherwise modded blocks and items won't show up for them.", "808080"));
     c.appendChild(Para("Got a code or link? Paste it here:", "FFFFFF"));
     var pf;
