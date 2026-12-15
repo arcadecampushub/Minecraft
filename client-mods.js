@@ -341,7 +341,14 @@
     FB.applied = name;
   }
   function fbFps() {   // the game's own counter on ModAPI clients, else frames the page painted last second
-    try { var f = window.ModAPI && ModAPI.hooks && ModAPI.hooks.methods.nmc_Minecraft_getDebugFPS; if (f) { var v = f() | 0; if (v > 0) return v; } } catch (e) {}
+    /* Only once the game is fully running: calling a TeaVM static method from page JS before the game has
+       initialised runs Minecraft's class initialiser outside the game thread and crashes startup
+       ("$this is null" in java.util.Date.setTime, seen in Firefox). */
+    try {
+      if (window.ModAPI && ModAPI.mcinstance && ModAPI.mc && ModAPI.mc.theWorld !== undefined && GA.inGame && FB.gameUp) {
+        var f = ModAPI.hooks && ModAPI.hooks.methods.nmc_Minecraft_getDebugFPS; if (f) { var v = f() | 0; if (v > 0) return v; }
+      }
+    } catch (e) {}
     return FB.fps;
   }
   def({ id: "fpsboost", name: "FPS Boost", group: "performance", needs: "any",
@@ -359,6 +366,8 @@
       R(m, function (t) { FB.n++; if (t - FB.t0 >= 1000) { FB.fps = Math.round(FB.n * 1000 / (t - FB.t0)); FB.n = 0; FB.t0 = t; } });
       function tick() {
         var notes = [];
+        /* game counts as up after it has had an instance for 3 ticks (so it is past startGame) */
+        try { if (window.ModAPI && ModAPI.mcinstance) FB.upTicks = (FB.upTicks || 0) + 1; FB.gameUp = FB.upTicks >= 3; } catch (e) {}
         if (GA.ready()) { fbSettings(true); notes.push(fbWorldMod() ? "video settings: FPS Boost mod" : "video settings: " + getOpt("fpsboost", "profile")); }
         var fps = fbFps(), tg = Num("fpsboost", "target");
         if (getOpt("fpsboost", "autoscale") && GL && GL.canScale && GA.inGame() && !document.hidden && fps > 0) {
