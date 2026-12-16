@@ -50,3 +50,15 @@ cd ../inj && node cli.js ../ws2/target_teavm_javascript/javascript/EaglercraftX_
 - HTML is 75 MiB vs 18 MiB for the old client (unminified TeaVM output). `/minify` option of the injector was not tried.
 - Update-checker disabled (`checkRelaysForUpdates:false`); the "Download offline" button no longer exists.
 - Don't publish `research/ws*` (decompiled Mojang sources).
+
+
+## After building: split the page (required)
+
+Run `python3 tools/split-offline-build.py <built index.html> <out folder>` and publish the folder
+(`index.html` + `classes.js` + `*.epk`), not the single offline HTML. The single file keeps a 68 MB inline
+script and a base64 asset string in the page: Chrome cannot stream-compile or code-cache inline scripts,
+the integrated server re-copies that text into a worker, and memory roughly doubles on every reload
+(1.8.8 measured 397 MB JS heap / 1.57 GB tab after one reload vs 170 MB / 0.84 GB split; 1.12.2-fixed
+568 MB vs 165 MB). That is what made school Chromebooks lag or crash. The split page sets
+`window.eaglercraftXClientScriptURL`, so the integrated server loads `classes.js` by URL. File names carry
+`?v=<hash>` so caches (the hub serves `/Minecraft/1.8.8/*` as immutable) pick up a new build.

@@ -109,3 +109,15 @@ Other files:
 - **First run still shows Eaglercraft screens.** The vanilla first-run screens (Edit Profile on first launch only, default-username prompt, "not created by lax1dude" notice) remain, as in stage2.
 - **Not committed.** Nothing was committed in `research/ws112`; the LAN work and my changes are uncommitted on top of c6e4bf4. Nothing in `/home/stealzers/arcade/Minecraft` was edited.
 - **Stage2 TRACK-R / TRACK-LAN are outdated on LAN.** They say "LAN not supported" for 1.12. That is no longer true for this build.
+
+
+## After building: split the page (required)
+
+Run `python3 tools/split-offline-build.py <built index.html> <out folder>` and publish the folder
+(`index.html` + `classes.js` + `*.epk`), not the single offline HTML. The single file keeps a 68 MB inline
+script and a base64 asset string in the page: Chrome cannot stream-compile or code-cache inline scripts,
+the integrated server re-copies that text into a worker, and memory roughly doubles on every reload
+(1.8.8 measured 397 MB JS heap / 1.57 GB tab after one reload vs 170 MB / 0.84 GB split; 1.12.2-fixed
+568 MB vs 165 MB). That is what made school Chromebooks lag or crash. The split page sets
+`window.eaglercraftXClientScriptURL`, so the integrated server loads `classes.js` by URL. File names carry
+`?v=<hash>` so caches (the hub serves `/Minecraft/1.8.8/*` as immutable) pick up a new build.
