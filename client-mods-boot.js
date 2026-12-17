@@ -207,7 +207,8 @@
   G.setBoost = function (on) { boostOn = !!on; };
   try {
     var st2 = JSON.parse(localStorage.getItem("achClient.v1") || "null"), fb2 = st2 && st2.mods && st2.mods.fpsboost;
-    if (fb2 && fb2.on) {
+    if (fb2 ? fb2.on : true) {
+      fb2 = fb2 || {};
       boostOn = true;
       if (fb2.opt && fb2.opt.sharp === false) sharp = false;
       var sc = fb2.opt && typeof fb2.opt.scale === "number" ? fb2.opt.scale : 100;

@@ -48,7 +48,7 @@
   function O(key, label, type, def, extra) { var o = { key: key, label: label, type: type, def: def }; if (extra) for (var k in extra) o[k] = extra[k]; return o; }
   function KEYOPT(key, label, def) { return O(key, label, "text", def, { hint: "key" }); }
   function def(m) { m.options = m.options || []; m.needs = m.needs || "any"; m.group = m.group || "utility"; MODS.push(m); BY[m.id] = m; return m; }
-  function modOpts(id) { var s = st.mods[id]; if (!s) s = st.mods[id] = { on: false, opt: {} }; if (!isObj(s.opt)) s.opt = {}; return s; }
+  function modOpts(id) { var s = st.mods[id]; if (!s) s = st.mods[id] = { on: id === "fpsboost", opt: {} }; if (!isObj(s.opt)) s.opt = {}; return s; }
   function getOpt(id, key) {
     var m = BY[id]; if (!m) return undefined;
     var s = st.mods[id], v = s && s.opt ? s.opt[key] : undefined;
@@ -200,7 +200,7 @@
   function R(m, fn) { own(m, rafFn(fn)); }
   function status(m, state, msg) { m._st = { state: state, msg: msg || "" }; }
 
-  function isOn(id) { var m = BY[id]; if (!m) return false; if (m.core) return true; var s = st.mods[id]; return !!(s && s.on); }
+  function isOn(id) { var m = BY[id]; if (!m) return false; if (m.core) return true; var s = st.mods[id]; return s ? !!s.on : id === "fpsboost"; }
   function startMod(m) {
     if (m._run) return;
     if (m.needs === "modapi" && !GA.ready()) { status(m, "waiting", "needs the ModAPI client"); return; }
