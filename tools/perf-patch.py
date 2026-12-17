@@ -15,7 +15,13 @@ Running it again on a patched file changes nothing.
    a power of two, so bound * r is exact in a double, and floor() matches the arithmetic shift.
 3. GameRules$Value.setValue: return at once when the new value is the string already stored (every field
    it sets is derived from that string, so they would be set to the same values). WorldClient.setWorldTime
-   calls it on every tick, and it threw and caught NumberFormatExceptions each time, with stack traces."""
+   calls it on every tick, and it threw and caught NumberFormatExceptions each time, with stack traces.
+4. Mod hooks on virtual methods: the class tables hold `$rt_wrapFunctionN(name)`, which captured the function
+   object when the script loaded. Since methods are plain declarations (ModAPI.hooks.methods[name] is an accessor
+   that rebinds the name), a mod that replaced such a method was skipped whenever the game called it through an
+   object (o.$tick()), e.g. the item/block mods' TextureMap.tick guard, so 1.12.2-fixed crashed at startup with
+   those mods on. The entries become `$rt_wrapFunctionN(function (a, b) { return name(a, b); })`, which reads
+   the binding at call time, as the old ModAPI wrappers did."""
 import hashlib, os, re, sys
 
 POW = ('    var $rt_achSeed = { achSeed: 1 }; var $rt_achPow2 = []; '
@@ -69,6 +75,18 @@ def patch(path):
             sys.exit(path + ': GameRules$Value.setValue not found exactly once')
         s = sv.sub(lambda m: m.group(1) + SETVALUE_LINE, s, 1)
         done.append('setValue')
+    hookable = set(re.findall(r'Object\.defineProperty\(ModAPI\.hooks\.methods, `([A-Za-z0-9_$]+)`', s))
+    late = [0]
+    def thunk(m):
+        n, name = int(m.group(1)), m.group(2)
+        if name not in hookable:
+            return m.group(0)
+        late[0] += 1
+        a = ', '.join('a%d' % i for i in range(n + 1))
+        return '$rt_wrapFunction%d(function (%s) { return %s(%s); })' % (n, a, name, a)
+    s = re.sub(r'\$rt_wrapFunction([0-4])\(([A-Za-z_$][A-Za-z0-9_$]*)\)', thunk, s)
+    if late[0]:
+        done.append('late-bound virtual methods: %d' % late[0])
     open(path, 'w', encoding='utf-8', newline='').write(s)
     h = hashlib.sha256(s.encode('utf-8')).hexdigest()[:10]
     idx = os.path.join(os.path.dirname(path), 'index.html')
