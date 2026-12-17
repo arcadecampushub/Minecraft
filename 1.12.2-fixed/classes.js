@@ -929,6 +929,7 @@ globalThis.ModAPI ||= {};
             return $rt_globals.Number($rt_globals.BigInt.asIntN(32, val)) | 0;
         };
     }
+    var $rt_achSeed = { achSeed: 1 }; var $rt_achPow2 = []; for (var $rt_achI = 0; $rt_achI <= 48; $rt_achI++) $rt_achPow2.push(Math.pow(2, $rt_achI));
     var $rt_imul = $rt_globals.Math.imul || function(a, b) {
         var ah = a >>> 16 & 0xFFFF;
         var al = a & 0xFFFF;
@@ -114678,6 +114679,8 @@ ModAPI.hooks._rippedInternalConstructors[`ju_Random__init_`] = ju_Random__init_;
 function nle_EaglercraftRandom() {
         var a = this; ju_Random.call(a);
         a.$seed1 = Long_ZERO;
+        a.$_rh = 0;
+        a.$_rl = 0;
         a.$enableScramble = 0;
         a.$nextNextGaussian = 0.0;
         a.$haveNextNextGaussian = 0;
@@ -114775,10 +114778,14 @@ ModAPI.hooks._rippedInternalConstructors[`nle_EaglercraftRandom__init_6`] = nle_
           ModAPI.hooks._rippedMethodTypeMap[`nle_EaglercraftRandom_next`] = `instance`;
             Object.defineProperty(ModAPI.hooks.methods, `nle_EaglercraftRandom_next`, {get: function () { return nle_EaglercraftRandom_next; }, set: function (v) { nle_EaglercraftRandom_next = v; }, enumerable: true, configurable: true});
             function nle_EaglercraftRandom_next($this, $bits) {
-        var var$2;
-        var$2 = Long_and(Long_add(Long_mul($this.$seed1, Long_create(3740067437, 5)), Long_fromInt(11)), Long_create(4294967295, 65535));
-        $this.$seed1 = var$2;
-        return Long_lo(Long_shru(var$2, 48 - $bits | 0));
+        var hi, lo, s = $this.$seed1;
+        if (s === $rt_achSeed) { hi = $this.$_rh; lo = $this.$_rl; }
+        else { var l = Long_lo(s); hi = (Long_hi(s) & 65535) * 256 + (l >>> 24); lo = l & 16777215; }
+        var t = lo * 15525485 + 11, c = Math.floor(t / 16777216);
+        hi = (hi * 15525485 + lo * 1502 + c) % 16777216;
+        lo = t - c * 16777216;
+        $this.$_rh = hi; $this.$_rl = lo; $this.$seed1 = $rt_achSeed;
+        return Math.floor((hi * 16777216 + lo) / $rt_achPow2[48 - $bits | 0]) | 0;
     }
           ModAPI.hooks._rippedMethodTypeMap[`nle_EaglercraftRandom_nextBytes`] = `instance`;
             Object.defineProperty(ModAPI.hooks.methods, `nle_EaglercraftRandom_nextBytes`, {get: function () { return nle_EaglercraftRandom_nextBytes; }, set: function (v) { nle_EaglercraftRandom_nextBytes = v; }, enumerable: true, configurable: true});
@@ -114814,7 +114821,7 @@ ModAPI.hooks._rippedInternalConstructors[`nle_EaglercraftRandom__init_6`] = nle_
         $u = nle_EaglercraftRandom_next($this, 31);
         $m = $bound - 1 | 0;
         if (!($bound & $m))
-            var$4 = Long_lo(Long_shr(Long_mul(Long_fromInt($bound), Long_fromInt($u)), 31));
+            var$4 = Math.floor($bound * $u / 2147483648) | 0;
         else
             while (true) {
                 var$4 = $u % $bound | 0;
@@ -765900,6 +765907,7 @@ function nmw_GameRules$Value() {
           ModAPI.hooks._rippedMethodTypeMap[`nmw_GameRules$Value_setValue`] = `instance`;
             Object.defineProperty(ModAPI.hooks.methods, `nmw_GameRules$Value_setValue`, {get: function () { return nmw_GameRules$Value_setValue; }, set: function (v) { nmw_GameRules$Value_setValue = v; }, enumerable: true, configurable: true});
             function nmw_GameRules$Value_setValue($this, $value) {
+        if (!$rt_resuming() && $value !== null && $this.$valueString !== null && $rt_ustr($this.$valueString) === $rt_ustr($value)) return;
         var var$2, $$je, $ptr, $tmp;
         $ptr = 0;
         if ($rt_resuming()) {

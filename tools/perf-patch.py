@@ -1,0 +1,84 @@
+"""Exact speed patches for the split EaglerForge builds (1.8.8/classes.js, 1.12.2-fixed/classes.js).
+
+usage: python3 tools/perf-patch.py 1.8.8/classes.js [1.12.2-fixed/classes.js ...]
+Patches each file in place, then rewrites the ?v= hash of classes.js in the index.html next to it.
+Running it again on a patched file changes nothing.
+
+1. EaglercraftRandom.next: the same 48-bit LCG as java.util.Random, worked on plain numbers (two 24-bit
+   halves, exact in doubles) instead of BigInt longs. Each call used to build ~7 BigInt heap objects, and
+   the game calls it constantly (ambient particles every tick, mob AI, world generation in the integrated
+   server, which loads this same classes.js). While the halves in $_rh/$_rl are current, $seed1 holds the
+   shared marker object $rt_achSeed. setSeed and the constructors still write a long into $seed1, and the
+   next call then reads the seed from it. Only next() reads $seed1. Checked against Java's algorithm on
+   800,000 values per build (setSeed raw and scrambled, every bit width, nextInt powers of two and others).
+2. EaglercraftRandom.nextInt, power-of-two bound: (int)((bound * (long)r) >> 31) without BigInt. bound is
+   a power of two, so bound * r is exact in a double, and floor() matches the arithmetic shift.
+3. GameRules$Value.setValue: return at once when the new value is the string already stored (every field
+   it sets is derived from that string, so they would be set to the same values). WorldClient.setWorldTime
+   calls it on every tick, and it threw and caught NumberFormatExceptions each time, with stack traces."""
+import hashlib, os, re, sys
+
+POW = ('    var $rt_achSeed = { achSeed: 1 }; var $rt_achPow2 = []; '
+       'for (var $rt_achI = 0; $rt_achI <= 48; $rt_achI++) $rt_achPow2.push(Math.pow(2, $rt_achI));\n')
+OLD_NEXT = ('        var var$2;\n'
+            '        var$2 = Long_and(Long_add(Long_mul($this.$seed1, Long_create(3740067437, 5)), Long_fromInt(11)), Long_create(4294967295, 65535));\n'
+            '        $this.$seed1 = var$2;\n'
+            '        return Long_lo(Long_shru(var$2, 48 - $bits | 0));\n')
+NEW_NEXT = ('        var hi, lo, s = $this.$seed1;\n'
+            '        if (s === $rt_achSeed) { hi = $this.$_rh; lo = $this.$_rl; }\n'
+            '        else { var l = Long_lo(s); hi = (Long_hi(s) & 65535) * 256 + (l >>> 24); lo = l & 16777215; }\n'
+            '        var t = lo * 15525485 + 11, c = Math.floor(t / 16777216);\n'
+            '        hi = (hi * 15525485 + lo * 1502 + c) % 16777216;\n'
+            '        lo = t - c * 16777216;\n'
+            '        $this.$_rh = hi; $this.$_rl = lo; $this.$seed1 = $rt_achSeed;\n'
+            '        return Math.floor((hi * 16777216 + lo) / $rt_achPow2[48 - $bits | 0]) | 0;\n')
+OLD_NI = '            var$4 = Long_lo(Long_shr(Long_mul(Long_fromInt($bound), Long_fromInt($u)), 31));\n'
+NEW_NI = '            var$4 = Math.floor($bound * $u / 2147483648) | 0;\n'
+OLD_CTOR = '        a.$seed1 = Long_ZERO;\n        a.$enableScramble = 0;\n'
+NEW_CTOR = '        a.$seed1 = Long_ZERO;\n        a.$_rh = 0;\n        a.$_rl = 0;\n        a.$enableScramble = 0;\n'
+ANCHOR = '    var $rt_imul = $rt_globals.Math.imul'
+SETVALUE_LINE = ('        if (!$rt_resuming() && $value !== null && $this.$valueString !== null'
+                 ' && $rt_ustr($this.$valueString) === $rt_ustr($value)) return;\n')
+
+
+def one(s, old, new, what):
+    if s.count(old) != 1:
+        sys.exit('%s: expected exactly one match, found %d' % (what, s.count(old)))
+    return s.replace(old, new, 1)
+
+
+def patch(path):
+    s = open(path, encoding='utf-8', newline='').read()
+    if '\r\n' in s:
+        sys.exit(path + ': CRLF line endings, not expected')
+    done = []
+    if '$rt_achSeed' not in s:
+        nxt = re.compile(r'((?:function nlev?_EaglercraftRandom_next|ModAPI\.hooks\.methods\[`nlev?_EaglercraftRandom_next`\]=\s*function )'
+                         r'\(\$this, \$bits\) \{\n)' + re.escape(OLD_NEXT))
+        if len(nxt.findall(s)) != 1:
+            sys.exit(path + ': EaglercraftRandom.next not found exactly once')
+        s = nxt.sub(lambda m: m.group(1) + NEW_NEXT, s, 1)
+        s = one(s, OLD_NI, NEW_NI, 'nextInt')
+        s = one(s, OLD_CTOR, NEW_CTOR, 'EaglercraftRandom constructor')
+        s = one(s, ANCHOR, POW + ANCHOR, 'runtime anchor')
+        done.append('random')
+    if SETVALUE_LINE not in s:
+        sv = re.compile(r'((?:function nmw_GameRules\$Value_setValue|ModAPI\.hooks\.methods\[`nmw_GameRules\$Value_setValue`\]=\s*function )'
+                        r'\(\$this, \$value\) \{\n)')
+        if len(sv.findall(s)) != 1:
+            sys.exit(path + ': GameRules$Value.setValue not found exactly once')
+        s = sv.sub(lambda m: m.group(1) + SETVALUE_LINE, s, 1)
+        done.append('setValue')
+    open(path, 'w', encoding='utf-8', newline='').write(s)
+    h = hashlib.sha256(s.encode('utf-8')).hexdigest()[:10]
+    idx = os.path.join(os.path.dirname(path), 'index.html')
+    page = open(idx, encoding='utf-8', newline='').read()
+    page2, n = re.subn(r'classes\.js\?v=[0-9a-f]+', 'classes.js?v=' + h, page)
+    if n != 2:
+        sys.exit(idx + ': expected 2 classes.js?v= references, found %d' % n)
+    open(idx, 'w', encoding='utf-8', newline='').write(page2)
+    print('%s: %s; classes.js?v=%s' % (path, ', '.join(done) or 'already patched', h))
+
+
+for p in sys.argv[1:]:
+    patch(p)
