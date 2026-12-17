@@ -1732,7 +1732,7 @@ try {
             }
             console.log("[EaglerML] Starting " + currentMod);
             try {
-                var responseText = isIDBMod ? await getMod(currentMod) : await (await fetch(currentMod)).text();
+                var responseText = isIDBMod ? await getMod(currentMod) : await (async function (u) { for (var t = 0; ; t++) { try { var r = await fetch(u); if (r.ok) return await r.text(); if (t >= 2) throw new Error("HTTP " + r.status); } catch (e) { if (t >= 2) throw e; } console.log("[EaglerML] retrying " + u); await new Promise(function (ok) { setTimeout(ok, 1000 * (t + 1)); }); } })(currentMod);
                 console.log("[EaglerML] Loading " + currentMod + " via method A.");
                 var script = document.createElement("script");
                 script.setAttribute("data-hash", ModAPI.util.hashCode((isIDBMod ? "" : "web@") + currentMod));

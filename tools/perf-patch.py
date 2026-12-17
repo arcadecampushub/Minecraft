@@ -21,7 +21,11 @@ Running it again on a patched file changes nothing.
    that rebinds the name), a mod that replaced such a method was skipped whenever the game called it through an
    object (o.$tick()), e.g. the item/block mods' TextureMap.tick guard, so 1.12.2-fixed crashed at startup with
    those mods on. The entries become `$rt_wrapFunctionN(function (a, b) { return name(a, b); })`, which reads
-   the binding at call time, as the old ModAPI wrappers did."""
+   the binding at call time, as the old ModAPI wrappers did.
+5. index.html, EaglerForge mod loader: it ran whatever fetch() returned without checking the status, so a 503
+   or 404 page was run as the mod ("Unexpected token '<'") and the mod was silently missing; a world saved with
+   that mod's blocks or items then broke. Now a failed download is retried (3 tries, 1 s and 2 s apart) and then
+   handed to the loader's own fallback (a <script src>), which reports the failure."""
 import hashlib, os, re, sys
 
 POW = ('    var $rt_achSeed = { achSeed: 1 }; var $rt_achPow2 = []; '
@@ -94,6 +98,14 @@ def patch(path):
     page2, n = re.subn(r'classes\.js\?v=[0-9a-f]+', 'classes.js?v=' + h, page)
     if n != 2:
         sys.exit(idx + ': expected 2 classes.js?v= references, found %d' % n)
+    OLD_FETCH = 'var responseText = isIDBMod ? await getMod(currentMod) : await (await fetch(currentMod)).text();'
+    NEW_FETCH = ('var responseText = isIDBMod ? await getMod(currentMod) : await (async function (u) { '
+                 'for (var t = 0; ; t++) { try { var r = await fetch(u); if (r.ok) return await r.text(); '
+                 'if (t >= 2) throw new Error("HTTP " + r.status); } catch (e) { if (t >= 2) throw e; } '
+                 'console.log("[EaglerML] retrying " + u); await new Promise(function (ok) { setTimeout(ok, 1000 * (t + 1)); }); } })(currentMod);')
+    if OLD_FETCH in page2:
+        page2 = page2.replace(OLD_FETCH, NEW_FETCH, 1)
+        print(idx + ': mod downloads checked and retried')
     open(idx, 'w', encoding='utf-8', newline='').write(page2)
     print('%s: %s; classes.js?v=%s' % (path, ', '.join(done) or 'already patched', h))
 
