@@ -35,7 +35,7 @@
     } else if (Array.isArray(state.defaults)) want = state.defaults;
     want = want.filter(function (x) { return typeof x === "string"; });
 
-    if (!/[?&]nomods(=|&|$)/.test(location.search)) {
+    if (!/[?&]nomods(=|&|$)/.test(location.search) && !(window.__achBoot && window.__achBoot.safeLevel >= 1)) {
       try {
         var x = new XMLHttpRequest();
         x.open("GET", info.manifestUrl, false); // blocking on purpose: Mods must be set before the game starts

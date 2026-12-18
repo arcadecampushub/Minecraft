@@ -64,4 +64,5 @@ the integrated server re-copies that text into a worker, and memory roughly doub
 `?v=<hash>` so caches (the hub serves `/Minecraft/1.8.8/*` as immutable) pick up a new build.
 
 Then run `python3 tools/perf-patch.py 1.8.8/classes.js 1.12.2-fixed/classes.js` (exact speed patches: random numbers
-without BigInt, no exception per tick in GameRules setValue; it also updates the `?v=` hash). See the script for details.
+without BigInt, no exception per tick in GameRules setValue; mod downloads checked and retried; it also updates the
+`?v=` hash). It works on the formatted and the whitespace-stripped build. See the script for details.

@@ -1,4 +1,4 @@
-/* Arcade Campus Hub: client-mods.js  -- built from stage3/src/*.js by build.sh (do not edit the built file).
+/* Arcade Campus Hub: client-mods.js  -- this file is the source now (the old stage3/src copy was never committed).
  * window.achClient: client mods (HUD widgets, visual mods, controls) for the Eaglercraft pages.
  *   - ModAPI path:  used when window.ModAPI exists (modded 1.8.8 / future moddable 1.12.2)
  *   - page path:    WebGL hooks from client-mods-boot.js (lightmap + projection) + CSS/DOM overlays (stock 1.12.2)
@@ -303,6 +303,7 @@
    * ModAPI clients: a fast video-settings profile (released again when the mod is turned off). When the FPS Boost
    * world mod (mods/m5-fpsboost.js) is loaded it owns the video settings and this mod only does the page-level part. */
   var FB = { fps: 0, n: 0, t0: 0, low: 0, high: 0, applied: null, profile: null };
+  var FB_LOW_END = (function () { try { return /\bCrOS\b/.test(navigator.userAgent) || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4); } catch (e) { return false; } })();
   var FB_PROFILES = {
     balanced: { rd: 8, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 1, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0 } },
     max: { rd: 6, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 2, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0, customItemsOF: 0 } },
@@ -312,7 +313,7 @@
   function fbScaleNow() {   // the scale in use: the max you picked, or lower while auto scale has stepped down
     var max = clamp(Num("fpsboost", "scale"), 25, 100);
     if (!getOpt("fpsboost", "autoscale")) return max;
-    var a = num(modOpts("fpsboost").opt.autoScaleNow, max);   // kept in the store, not a visible option
+    var a = num(modOpts("fpsboost").opt.autoScaleNow, FB_LOW_END ? Math.min(max, 70) : max);   // kept in the store, not a visible option
     return clamp(Math.min(a, max), Math.min(clamp(Num("fpsboost", "minscale"), 25, 100), max), max);
   }
   function fbApplyScale() { if (GL && GL.setRenderScale) { GL.setRenderScale(fbScaleNow() / 100); if (GL.setSharp) GL.setSharp(!!getOpt("fpsboost", "sharp")); } }
@@ -355,10 +356,10 @@
     desc: "Makes the game run faster. Render scale draws fewer pixels (the biggest win on Chromebooks); auto scale lowers it only while FPS is under the target. On the modded clients it also switches to fast video settings (no smooth lighting, clouds, FXAA, shaders, dynamic lights; fewer particles; render distance capped) and gives them back when turned off. Works with the FPS Boost mod in the Mods list (adaptive render distance, entity culling).",
     options: [O("scale", "Render scale (%)", "number", 100, { min: 25, max: 100, step: 5 }),
       O("autoscale", "Auto render scale", "bool", true),
-      O("minscale", "Lowest auto scale (%)", "number", 50, { min: 25, max: 100, step: 5 }),
+      O("minscale", "Lowest auto scale (%)", "number", FB_LOW_END ? 35 : 50, { min: 25, max: 100, step: 5 }),
       O("target", "Target FPS", "number", 45, { min: 20, max: 144, step: 5 }),
       O("sharp", "Sharp pixels when scaled", "bool", true),
-      O("profile", "Video settings (modded clients)", "choice", "balanced", { choices: ["balanced", "max", "potato"] })],
+      O("profile", "Video settings (modded clients)", "choice", FB_LOW_END ? "max" : "balanced", { choices: ["balanced", "max", "potato"] })],
     start: function (m) {
       if (GL && GL.setBoost) GL.setBoost(true);
       FB.t0 = NOW(); FB.n = 0; FB.low = FB.high = 0; FB.applied = null;
@@ -374,7 +375,7 @@
           var cur = fbScaleNow(), max = clamp(Num("fpsboost", "scale"), 25, 100), lo = Math.min(clamp(Num("fpsboost", "minscale"), 25, 100), max);
           if (fps < tg) { FB.low++; FB.high = 0; } else if (fps >= Math.min(tg + 15, tg * 1.3)) { FB.high++; FB.low = 0; } else { FB.low = FB.high = 0; }
           var next = cur;
-          if (FB.low >= 3 && cur > lo) { next = Math.max(lo, cur - 10); FB.low = 0; }
+          if (FB.low >= 3 && cur > lo) { next = Math.max(lo, cur - (fps < tg / 2 ? 20 : 10)); FB.low = 0; }
           else if (FB.high >= 10 && cur < max) { next = Math.min(max, cur + 10); FB.high = 0; }
           if (next !== cur) { modOpts("fpsboost").opt.autoScaleNow = next; save(); fbApplyScale(); }
         }

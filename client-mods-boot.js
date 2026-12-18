@@ -212,7 +212,8 @@
       boostOn = true;
       if (fb2.opt && fb2.opt.sharp === false) sharp = false;
       var sc = fb2.opt && typeof fb2.opt.scale === "number" ? fb2.opt.scale : 100;
-      var as = fb2.opt && typeof fb2.opt.autoScaleNow === "number" ? fb2.opt.autoScaleNow : 100;
+      var lowEnd = false; try { lowEnd = /\bCrOS\b/.test(navigator.userAgent) || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4); } catch (e) {}
+      var as = fb2.opt && typeof fb2.opt.autoScaleNow === "number" ? fb2.opt.autoScaleNow : (lowEnd ? 70 : 100);
       G.setRenderScale(Math.min(sc, (fb2.opt && fb2.opt.autoscale === false) ? 100 : as) / 100);
     }
   } catch (e) {}
