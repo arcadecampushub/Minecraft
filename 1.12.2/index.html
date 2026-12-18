@@ -35,6 +35,7 @@ This is the WASM-GC version of Eaglercraft 1.12 and may not be compatible with o
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Eaglercraft 1.12 WASM-GC Offline" />
 <meta property="og:description" content="this file is not a website, whoever uploaded it to this URL is a dumbass" />
+<script src="../boot-guard.js"></script>
 <script src="../client-mods-boot.js"></script>
 <script type="text/javascript">
 "use strict";
@@ -112,7 +113,7 @@ b.src=a;document.head.appendChild(b)}}}}}else b='window.eaglercraftXOpts.contain
 		var cd = document.getElementById("launch_countdown_screen");
 		if (cd && cd.parentNode) cd.parentNode.removeChild(cd);
 		document.body.style.backgroundColor = "black";
-		main();
+		if (window.__achBoot && window.__achBoot.start) window.__achBoot.start(main); else main();
 	};
 	var achsShowPlayGate = function() {
 		var gate = document.createElement("div");

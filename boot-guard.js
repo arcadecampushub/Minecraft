@@ -126,7 +126,7 @@
     function go() {
       if (started) return;
       started = true;
-      watch();
+      if (ns) watch();
       run();
     }
     dbReady.then(go, go);
