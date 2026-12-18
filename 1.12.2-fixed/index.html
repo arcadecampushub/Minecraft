@@ -35,6 +35,7 @@ This is an unminified, EaglerForge-injected JS build of Eaglercraft 1.12.2
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Eaglercraft 1.12.2 Offline" />
 <meta property="og:description" content="this file is not a website, whoever uploaded it to this URL is a dumbass" />
+<script src="../boot-guard.js"></script>
 <script src="../client-mods-boot.js"></script>
 <script src="../mods-boot.js"></script>
 <script type="text/javascript">
@@ -84,8 +85,8 @@ window.achPacksVersion = "1.12.2";
 // %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 </script>
-<script type="text/javascript">window.eaglercraftXClientScriptURL = new URL("classes.js?v=29d65e7d98", location.href).href;</script>
-<script type="text/javascript" src="classes.js?v=29d65e7d98"></script>
+<script type="text/javascript">window.eaglercraftXClientScriptURL = new URL("classes.js?v=f480cb2339", location.href).href;</script>
+<script type="text/javascript" src="classes.js?v=f480cb2339"></script>
 <script type="text/javascript">
 "use strict";
 (function(){
@@ -139,7 +140,7 @@ window.achPacksVersion = "1.12.2";
 		if(launchCounter > 100 || launchSkipCountdown) {
 			if(achsGateOpen) {
 				clearInterval(launchInterval);
-				setTimeout(function() { document.body.removeChild(document.getElementById("launch_countdown_screen")); document.body.style.backgroundColor = "black"; main();ModAPI.hooks._postInit(); }, 50);
+				setTimeout(function() { document.body.removeChild(document.getElementById("launch_countdown_screen")); document.body.style.backgroundColor = "black"; var achRun = function() { main();ModAPI.hooks._postInit(); }; if (window.__achBoot && window.__achBoot.start) window.__achBoot.start(achRun); else achRun(); }, 50);
 			}
 			return;
 		}

@@ -303,6 +303,7 @@
    * ModAPI clients: a fast video-settings profile (released again when the mod is turned off). When the FPS Boost
    * world mod (mods/m5-fpsboost.js) is loaded it owns the video settings and this mod only does the page-level part. */
   var FB = { fps: 0, n: 0, t0: 0, low: 0, high: 0, applied: null, profile: null };
+  var FB_LOW_END = (function () { try { return /\bCrOS\b/.test(navigator.userAgent) || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4); } catch (e) { return false; } })();
   var FB_PROFILES = {
     balanced: { rd: 8, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 1, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0 } },
     max: { rd: 6, set: { fancyGraphics: 0, ambientOcclusion: 0, clouds: 0, fxaa: 2, shaders: 0, enableDynamicLights: 0, particleSetting: 2, entityShadows: 0, field_181151_V: 0, betterGrassOF: 0, connectedTexturesOF: 0, customSkyOF: 0, customItemsOF: 0 } },
@@ -355,10 +356,10 @@
     desc: "Makes the game run faster. Render scale draws fewer pixels (the biggest win on Chromebooks); auto scale lowers it only while FPS is under the target. On the modded clients it also switches to fast video settings (no smooth lighting, clouds, FXAA, shaders, dynamic lights; fewer particles; render distance capped) and gives them back when turned off. Works with the FPS Boost mod in the Mods list (adaptive render distance, entity culling).",
     options: [O("scale", "Render scale (%)", "number", 100, { min: 25, max: 100, step: 5 }),
       O("autoscale", "Auto render scale", "bool", true),
-      O("minscale", "Lowest auto scale (%)", "number", 50, { min: 25, max: 100, step: 5 }),
+      O("minscale", "Lowest auto scale (%)", "number", FB_LOW_END ? 35 : 50, { min: 25, max: 100, step: 5 }),
       O("target", "Target FPS", "number", 45, { min: 20, max: 144, step: 5 }),
       O("sharp", "Sharp pixels when scaled", "bool", true),
-      O("profile", "Video settings (modded clients)", "choice", "balanced", { choices: ["balanced", "max", "potato"] })],
+      O("profile", "Video settings (modded clients)", "choice", FB_LOW_END ? "max" : "balanced", { choices: ["balanced", "max", "potato"] })],
     start: function (m) {
       if (GL && GL.setBoost) GL.setBoost(true);
       FB.t0 = NOW(); FB.n = 0; FB.low = FB.high = 0; FB.applied = null;
