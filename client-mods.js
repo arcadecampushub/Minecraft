@@ -1,4 +1,4 @@
-/* Arcade Campus Hub: client-mods.js  -- built from stage3/src/*.js by build.sh (do not edit the built file).
+/* Arcade Campus Hub: client-mods.js  -- this file is the source now (the old stage3/src copy was never committed).
  * window.achClient: client mods (HUD widgets, visual mods, controls) for the Eaglercraft pages.
  *   - ModAPI path:  used when window.ModAPI exists (modded 1.8.8 / future moddable 1.12.2)
  *   - page path:    WebGL hooks from client-mods-boot.js (lightmap + projection) + CSS/DOM overlays (stock 1.12.2)
@@ -313,7 +313,7 @@
   function fbScaleNow() {   // the scale in use: the max you picked, or lower while auto scale has stepped down
     var max = clamp(Num("fpsboost", "scale"), 25, 100);
     if (!getOpt("fpsboost", "autoscale")) return max;
-    var a = num(modOpts("fpsboost").opt.autoScaleNow, max);   // kept in the store, not a visible option
+    var a = num(modOpts("fpsboost").opt.autoScaleNow, FB_LOW_END ? Math.min(max, 70) : max);   // kept in the store, not a visible option
     return clamp(Math.min(a, max), Math.min(clamp(Num("fpsboost", "minscale"), 25, 100), max), max);
   }
   function fbApplyScale() { if (GL && GL.setRenderScale) { GL.setRenderScale(fbScaleNow() / 100); if (GL.setSharp) GL.setSharp(!!getOpt("fpsboost", "sharp")); } }
@@ -375,7 +375,7 @@
           var cur = fbScaleNow(), max = clamp(Num("fpsboost", "scale"), 25, 100), lo = Math.min(clamp(Num("fpsboost", "minscale"), 25, 100), max);
           if (fps < tg) { FB.low++; FB.high = 0; } else if (fps >= Math.min(tg + 15, tg * 1.3)) { FB.high++; FB.low = 0; } else { FB.low = FB.high = 0; }
           var next = cur;
-          if (FB.low >= 3 && cur > lo) { next = Math.max(lo, cur - 10); FB.low = 0; }
+          if (FB.low >= 3 && cur > lo) { next = Math.max(lo, cur - (fps < tg / 2 ? 20 : 10)); FB.low = 0; }
           else if (FB.high >= 10 && cur < max) { next = Math.min(max, cur + 10); FB.high = 0; }
           if (next !== cur) { modOpts("fpsboost").opt.autoScaleNow = next; save(); fbApplyScale(); }
         }
